@@ -287,7 +287,7 @@ Todas exigen sesión (`requireApiSession`). Escritura: `requireLeadWriter` (Admi
 | `POST /api/issues/:id/attachments` | Prepara subida (URL firmada de subida) y registra metadatos. |
 | `GET /api/attachments/:id/url` | URL firmada de descarga de vida corta. |
 | `GET /api/issues/labels` | Sugerencias de etiqueta (autocompletar). |
-| `GET /api/projects/:id/assignable` | Usuarios asignables: solo Admins y el Seller responsable del lead (D2). Sin exponer correos a Seller/Viewer; nombre visible o «Tú»/«Otra persona» según la política de auditoría (Q17). |
+| `GET /api/projects/:id/assignable` | Usuarios asignables: solo Admins y el Seller responsable del lead (D2). Sin exponer correos a Seller/Viewer; nombre visible o «Tú»/«Otra persona» según la política de auditoría (D4). |
 
 Errores con el formato `{ error, code }` existente. Validación con los esquemas de dominio de `src/lib/domain/` (convención del repo).
 
@@ -325,9 +325,18 @@ Cómo funciona hoy la visibilidad de leads (verificado en el código y las migra
 
 Consecuencia para el conjunto asignable de un proyecto, **hoy**: todos los Admin, más el Seller que es `responsable` del lead. Si el lead no tiene responsable: solo Admins. Un Seller no puede asignar a otro Seller (no ve el lead) ni a un Viewer. Si cambia el `responsable` del lead, las asignaciones de issues de quien pierde acceso quedan huérfanas; el comportamiento (quitarlas automáticamente y auditarlo con `issue.assignees_changed`) se fija en la PR de P1/P4. La regla se impone en base de datos (trigger en `issue_assignees`) y en la API, no solo en la UI.
 
+**D3. Un solo proyecto con portal por lead en v1 (decisión del dueño).** El índice único parcial `projects_one_portal_per_lead` (`lead_id` donde `portal_enabled`) queda aprobado por Ociel por ahora. Un lead puede tener muchos proyectos, pero solo uno con portal. Ver [`client-portal.es.md`](./client-portal.es.md).
+
+**D4. Nombres visibles solo con nombre, nunca correo (antes Q17).** Los responsables y los autores de comentarios se muestran por **nombre visible**, nunca por correo, y solo a usuarios que ya tienen acceso a ese proyecto (Admins y el Seller del lead; el Viewer, de solo lectura, ve los nombres en los issues de los proyectos que puede leer). No cambia el enmascarado «Tú»/«Otra persona» que ya existe en otros sitios (lista de leads, ficha del lead, auditoría).
+- *Motivo:* el correo identifica a una persona fuera del CRM y no hace falta para trabajar un issue; el nombre sí. Limitar los nombres a quien ya ve el proyecto evita convertir issues en un directorio del equipo.
+- *Cómo se sirven:* solo desde el servidor, con campos mínimos (`id`, nombre visible; sin correo, rol ni otros datos) y filtrados por la misma RLS del proyecto; el cliente nunca consulta `profiles` ni `auth.users`. No hay endpoint de listado de equipo para Seller ni Viewer: lo único que ven es `GET /api/projects/:id/assignable`, acotado al proyecto. `GET /api/team` sigue siendo solo Admin. Los nombres de los autores de comentarios se resuelven en la misma respuesta del hilo.
+- *Requisito:* hoy `profiles` no tiene nombre (solo `id`, `role`, `created_at`); hace falta un campo de nombre visible, ver Q18.
+
 ### Preguntas abiertas
 
-La numeración original se conserva: Q1 y Q4 están resueltas (D1, D2).
+La numeración original se conserva: Q1, Q4 y Q17 están resueltas (D1, D2, D4).
+
+18. **Origen del nombre visible:** hoy `profiles` solo tiene `id`, `role` y `created_at`; no hay nombre. ¿Se añade `profiles.display_name` (lo edita cada usuario o el Admin al crear la cuenta), y qué se muestra mientras esté vacío («Usuario sin nombre»)? Nunca el correo.
 
 2. **Nombre en la interfaz:** «Proyectos» e «Issues» tal cual, ¿o «Incidencias/Tareas» en español? ¿Se muestra un identificador tipo `GDW-12`?
 3. **¿Los issues son solo internos?** ¿Algún día se compartirán con el cliente (portal) o nunca en v1?
@@ -343,7 +352,6 @@ La numeración original se conserva: Q1 y Q4 están resueltas (D1, D2).
 14. **Cuota y tipos de adjunto:** tope de 50 MB por fichero (como portal y Correo); ¿límite por issue/proyecto, lista de tipos prohibidos, caducidad como en el portal (2 semanas) o conservar sin límite? Depende de la cuota de Storage.
 15. **Edición de comentarios:** ¿ventana de tiempo, «editado» visible?
 16. **Prioridad por defecto:** ¿Media, o «sin prioridad» como en Linear (no es posible con 3 niveles obligatorios)?
-17. **Visibilidad de nombres:** hoy Seller y Viewer solo ven «Tú»/«Otra persona» en auditoría. ¿Los responsables de un issue se muestran con nombre real a todos los roles con acceso al proyecto?
 
 ## 14. Propuesta de PRs pequeñas
 

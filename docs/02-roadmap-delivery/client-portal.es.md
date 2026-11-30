@@ -43,7 +43,7 @@ Aprobadas por Ociel el 26 Sep 2026. Las cuatro decisiones de abajo enmarcan el d
 
 ### Respuestas de Ociel 26 Sep 2026
 
-1. **Un proyecto con portal por lead.** *Actualizada el 30 Nov 2026:* antes `projects.lead_id` era único. Ahora un lead puede tener muchos proyectos (tabla única, [`projects-issues.es.md`](./projects-issues.es.md)); el portal referencia un proyecto concreto, y en v1 un índice único parcial permite un solo proyecto con `portal_enabled` por lead. Un segundo proyecto con portal para el mismo lead queda para más adelante.
+1. **Un proyecto con portal por lead.** *Actualizada el 30 Nov 2026:* antes `projects.lead_id` era único. Ahora un lead puede tener muchos proyectos (tabla única, [`projects-issues.es.md`](./projects-issues.es.md)); el portal referencia un proyecto concreto, y en v1 un índice único parcial permite un solo proyecto con `portal_enabled` por lead (decisión del dueño D3, 30 Nov 2026, aprobada por ahora; ver [`projects-issues.es.md`](./projects-issues.es.md)). Un segundo proyecto con portal para el mismo lead queda para más adelante.
 2. **Una cuenta por cliente.** Sustituida el mismo día por la decisión A: hasta tres cuentas por proyecto.
 3. **Portal en solo lectura.** Sin comentarios ni aprobaciones del cliente en v1. Las notas las escribe el equipo.
 4. **Sin correo por cada actualización.** En su lugar, un informe semanal en PDF, por Resend, con preferencia de alta y de baja. Lo detalla la sección 10. El slice es S5.
@@ -168,8 +168,8 @@ CREATE TABLE public.projects (
 
 -- Hasta 3 cuentas con acceso (revoked_at nulo). El tope lo repite un trigger.
 -- weekly_report_enabled es la preferencia de esa cuenta, apagada por defecto.
--- Un solo proyecto con portal por lead en v1.
--- CREATE UNIQUE INDEX projects_one_portal_per_lead ON public.projects (lead_id) WHERE portal_enabled;
+-- Un solo proyecto con portal por lead en v1 (decisión D3 de Ociel, 30 Nov 2026).
+CREATE UNIQUE INDEX projects_one_portal_per_lead ON public.projects (lead_id) WHERE portal_enabled;
 
 CREATE TABLE public.project_members (
   project_id uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,

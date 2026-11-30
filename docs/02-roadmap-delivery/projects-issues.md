@@ -286,7 +286,7 @@ All require a session (`requireApiSession`). Writes: `requireLeadWriter` (Admin/
 | `POST /api/issues/:id/attachments` | Prepare upload (signed upload URL) and record metadata. |
 | `GET /api/attachments/:id/url` | Short-lived signed download URL. |
 | `GET /api/issues/labels` | Label suggestions (autocomplete). |
-| `GET /api/projects/:id/assignable` | Assignable users: only Admins and the lead's responsible Seller (D2). No emails exposed to Seller/Viewer; display name or "You"/"Someone else" per the audit policy (Q17). |
+| `GET /api/projects/:id/assignable` | Assignable users: only Admins and the lead's responsible Seller (D2). No emails exposed to Seller/Viewer; display name or "You"/"Someone else" per the audit policy (D4). |
 
 Errors use the existing `{ error, code }` shape. Validation with the domain schemas in `src/lib/domain/` (repo convention).
 
@@ -324,9 +324,18 @@ How lead visibility works today (verified in the code and migrations `2026092200
 
 Consequence for a project's assignable set, **today**: every Admin, plus the Seller who is the lead's `responsable`. If the lead has no responsible: Admins only. A Seller cannot assign another Seller (who cannot see the lead) or a Viewer. If the lead's `responsable` changes, issue assignments of whoever loses access are left dangling; the behaviour (remove them automatically and audit it as `issue.assignees_changed`) is fixed in the P1/P4 PR. The rule is enforced in the database (trigger on `issue_assignees`) and in the API, not only in the UI.
 
+**D3. One portal-enabled project per lead in v1 (owner decision).** The partial unique index `projects_one_portal_per_lead` (`lead_id` where `portal_enabled`) is approved by Ociel for now. A lead can have many projects, but only one with a portal. See [`client-portal.es.md`](./client-portal.es.md).
+
+**D4. Names shown by display name only, never email (was Q17).** Assignees and comment authors are shown by **display name**, never email, and only to users who already have access to that project (Admins and the lead's Seller; the read-only Viewer sees names in issues of projects they can read). This does not change the existing "You"/"Someone else" masking elsewhere (lead list, lead record, audit).
+- *Rationale:* an email identifies a person outside the CRM and is not needed to work an issue; a name is. Limiting names to those who already see the project avoids turning issues into a team directory.
+- *How names are served:* server-side only, minimal fields (`id`, display name; no email, role or other data), filtered by the project's own RLS; the client never queries `profiles` or `auth.users`. There is no team-listing endpoint for Seller or Viewer: all they get is `GET /api/projects/:id/assignable`, scoped to the project. `GET /api/team` stays Admin-only. Comment author names are resolved in the same thread response.
+- *Requirement:* `profiles` has no name today (only `id`, `role`, `created_at`); a display-name field is needed, see Q18.
+
 ### Open questions
 
-Original numbering is kept: Q1 and Q4 are resolved (D1, D2).
+Original numbering is kept: Q1, Q4 and Q17 are resolved (D1, D2, D4).
+
+18. **Source of the display name:** today `profiles` only has `id`, `role` and `created_at`; there is no name. Do we add `profiles.display_name` (edited by each user or by the Admin when creating the account), and what is shown while empty ("Unnamed user")? Never the email.
 
 2. **UI naming:** "Proyectos" and "Issues" as-is, or Spanish "Incidencias/Tareas"? Show an identifier such as `GDW-12`?
 3. **Internal only?** Will issues ever be shared with the client (portal), or never in v1?
@@ -342,7 +351,6 @@ Original numbering is kept: Q1 and Q4 are resolved (D1, D2).
 14. **Attachment quota and types:** 50 MB per file (as portal and Correo); any per-issue/project limit, blocked file types, expiry as in the portal (2 weeks) or keep indefinitely? Depends on the Storage quota.
 15. **Comment editing:** time window, visible "edited" mark?
 16. **Default priority:** Medium, or "no priority" as in Linear (not possible with 3 mandatory levels)?
-17. **Name visibility:** today Seller and Viewer only see "You"/"Someone else" in audit. Are issue assignees shown with real names to every role with access to the project?
 
 ## 14. Proposed small PRs
 
