@@ -22,6 +22,25 @@ export interface TeamMember {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const AUTH_PAGE_SIZE = 200;
+const AUTH_MAX_PAGES = 50;
+
+/** listUsers() pagina (50 por defecto): sin recorrerlo faltan miembros. */
+async function listAllAuthUsers(sb: ReturnType<typeof createSupabaseAdminClient>) {
+  const users: Array<{ id: string; email?: string | null }> = [];
+  for (let page = 1; page <= AUTH_MAX_PAGES; page++) {
+    const { data, error } = await sb.auth.admin.listUsers({
+      page,
+      perPage: AUTH_PAGE_SIZE,
+    });
+    if (error) return { users, error };
+    const batch = data?.users ?? [];
+    users.push(...batch);
+    if (batch.length < AUTH_PAGE_SIZE) break;
+  }
+  return { users, error: null };
+}
+
 /**
  * GET /api/team — miembros del workspace para asignación de responsable
  * y de rol. Solo Admin: el listado usa service_role (bypass RLS de
@@ -37,11 +56,12 @@ export async function GET() {
   if (denied) return denied;
   try {
     const sb = createSupabaseAdminClient();
-    const [{ data: profiles, error: profilesError }, { data: usersData, error }] =
+    const [{ data: profiles, error: profilesError }, authUsers] =
       await Promise.all([
         sb.from("profiles").select("id, role"),
-        sb.auth.admin.listUsers(),
+        listAllAuthUsers(sb),
       ]);
+    const error = authUsers.error;
     if (error || profilesError) {
       return NextResponse.json(
         {
@@ -58,7 +78,7 @@ export async function GET() {
     );
     const seen = new Set<string>();
     const members: TeamMember[] = [];
-    for (const user of usersData?.users ?? []) {
+    for (const user of authUsers.users) {
       seen.add(user.id);
       members.push({
         id: user.id,
