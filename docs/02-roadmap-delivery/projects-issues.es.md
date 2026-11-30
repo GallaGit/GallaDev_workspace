@@ -282,6 +282,7 @@ Formato `entidad.verbo` (ya admitido por el CHECK de formato de `audit_log`; **n
 | `project.updated` | `PATCH /api/projects/:id` | nombre/descr. solo por nombre de campo |
 | `project.archived` | `DELETE /api/projects/:id` | `["archived"]` |
 | `project.member_added` | `PUT /api/projects/:id/members/:userId` | `meta`: `userId` (nunca correo) |
+| `team.user_invited` | `POST /api/team/invite` (opcional, D7c) | `meta`: id y rol; sin correo |
 | `project.member_removed` | `DELETE /api/projects/:id/members/:userId` | `meta`: `userId`, nº de asignaciones retiradas |
 | `profile.display_name_changed` | `PATCH /api/profile` (D5) | solo `["display_name"]`, sin valores |
 | `issue.created` | `POST /api/projects/:id/issues` | `meta`: `number`, `parentIssueId` |
@@ -376,6 +377,18 @@ Cómo funciona hoy la visibilidad de leads (verificado en el código y las migra
 - **Migración:** exige ampliar el enum `app_role` (`ADD VALUE 'Dev'`) y los CHECK que listan roles (por ejemplo `audit_log.actor_role`, hoy `Admin/Seller/Viewer`), además de `AppRole` en `src/lib/auth.ts`, `isAppRole` y el trigger de alta de usuarios (que hoy crea `Seller`). Ociel la aplica a mano en producción.
 - Los eventos de auditoría de proyecto llevan `lead_id`; un Dev no lee `leads`, así que **no los ve** por la regla actual (Q22).
 
+**D7. Roles y permisos se gestionan en la app, solo Admin, nunca editando Supabase.**
+
+Qué hace hoy la sección Equipo (verificado en `src/app/api/team/route.ts` y `src/components/settings/settings-team.tsx`):
+- Ajustes → Equipo solo se muestra a un Admin. `GET /api/team` (solo Admin, `requireAdmin`) lista las cuentas de Auth con su rol (`null` si aún no tienen perfil) usando service role.
+- `PATCH /api/team` `{ id, role }` cambia el rol con un `<select>` por usuario. Hoy `ROLES = ["Admin","Seller","Viewer"]` y la validación usa `isAppRole`. Un Admin no puede quitarse a sí mismo el rol de Admin. Cupo de 20 cambios por minuto por Admin e IP; body máximo 2 KB.
+- Audita `team.role_changed` (`entity = profile`, diff `role` antes→después). No existe en la app crear ni invitar usuarios: las cuentas se dan de alta en el Dashboard de Supabase (Authentication → Users) y no hay `inviteUserByEmail` ni `createUser` en el código.
+
+Lo que se documenta aquí:
+- **(a) Rol `Dev` en el selector existente.** `Dev` se añade a `ROLES`, a `AppRole`/`isAppRole` y al mensaje de validación de `PATCH /api/team`; sin pantalla nueva. Sigue siendo solo Admin, con el mismo cupo y la misma auditoría `team.role_changed`. Cambiar a alguien **desde** `Dev` a otro rol retira sus filas de `project_members` y de `issue_assignees` (y lo audita).
+- **(b) Miembros de proyecto, solo Admin, en la app.** Desde la página del proyecto (pestaña «Miembros»: añadir y quitar Devs, con buscador por nombre visible) y, opcionalmente, desde Ajustes → Equipo (por usuario: «Proyectos» donde es miembro). Llama a `PUT/DELETE /api/projects/:id/members/:userId` (`requireAdmin`; el cambio no se puede hacer por PostgREST). Audita `project.member_added` / `project.member_removed`. El Admin ve el correo en esta pantalla solo por ser Admin (como en Equipo); los demás roles ven solo nombres (D4).
+- **(c) Opcional y futuro: «Invitar usuario» en Ajustes → Equipo.** Hoy no hay alta pública, y las cuentas nuevas dependen del Dashboard. Propuesta: un Admin escribe un correo y un rol inicial; el servidor (service role, `createSupabaseAdminClient`) llama a `auth.admin.inviteUserByEmail` (o `generateLink` tipo `invite` entregado por Resend, como el portal), crea el perfil con ese rol, y se audita `team.user_invited` (sin el correo en claro: `meta` con id y rol). Solo Admin, con cupo y límite de cuerpo como `PATCH /api/team`. Importante: hoy el trigger `handle_new_user()` crea `Seller` por defecto; una cuenta invitada debería nacer con el rol elegido o sin acceso hasta que el Admin lo asigne. No es parte de v1 de Proyectos/Issues.
+
 ### Preguntas abiertas
 
 La numeración original se conserva: Q1, Q4, Q17 y Q18 están resueltas (D1, D2, D4, D5).
@@ -400,6 +413,7 @@ La numeración original se conserva: Q1, Q4, Q17 y Q18 están resueltas (D1, D2,
 21. **Dev y portal de cliente:** ¿ve el Dev si el proyecto tiene portal (`portal_enabled`) y lo que publica el cliente? Propuesta: no ve nada del portal, solo issues.
 22. **Dev e historial del issue:** ¿ve el historial de cambios de los issues de sus proyectos? Hoy esos eventos exigen poder leer el lead.
 23. **Dato mínimo del lead:** confirmar que el nombre del lead es lo único que ve el Dev (¿también el estado del lead?).
+24. **Invitar usuario (D7c):** ¿se hace en esta línea de trabajo o aparte? ¿Invitación de Supabase o de Resend? ¿Qué rol por defecto (o ninguno) hasta que el Admin asigne uno? ¿Hay que poder desactivar/eliminar cuentas desde la app?
 
 ## 14. Propuesta de PRs pequeñas
 
@@ -408,8 +422,10 @@ La numeración original se conserva: Q1, Q4, Q17 y Q18 están resueltas (D1, D2,
 | P0 | **Hecho (30 Nov 2026):** D1 y D2 resueltas (Q1 y Q4) y [`client-portal.es.md`](./client-portal.es.md) actualizado (solo docs). | — | — |
 | P1 | Migración: enums, `projects` (con columnas de portal opcionales, D1), RLS y triggers (incluye la validación de responsables, D2); dominio `src/lib/domain/project.ts`; tests de RLS (Admin/Seller/Viewer). | P0 | Medio (RLS) |
 | P1b | **Rol Dev y miembros:** migración que amplía `app_role` y los CHECK de roles, `project_members`, `profiles.display_name` (D5); `AppRole`/`isAppRole`/trigger de alta; helper `requireProjectWriter`; edición del nombre en Ajustes; eventos `project.member_*`; tests de RLS del Dev (no lee `leads`, solo sus proyectos). | P1 | Medio-alto (cambio de enum y RBAC; migración manual) |
+| P1c | **Gestión en la app (D7a):** `Dev` en el selector de Ajustes → Equipo y en `PATCH /api/team`; limpieza de miembros y asignaciones al salir de `Dev`; tests de que solo Admin cambia roles (Seller/Viewer/Dev 403). | P1b | Bajo |
 | P2 | API de proyectos + auditoría `project.*`; permisos con tests unitarios (Viewer 403). | P1 | Bajo |
 | P3 | UI: «Proyectos» en el sidebar, lista, alta y bloque en la ficha del lead; i18n. | P2 | Bajo |
+| P3b | **Miembros de proyecto en la UI (D7b):** pestaña «Miembros» en la página del proyecto (y opcional «Proyectos» por usuario en Equipo); `PUT/DELETE /api/projects/:id/members/:userId` solo Admin; `project.member_added/removed`. | P1b, P3 | Bajo |
 | P4 | Migración y API de issues (CRUD, `number`, `position`, `closed_at`), auditoría `issue.*`. | P2, P1b | Medio |
 | P5 | Tablero «Issues»: columnas, tarjetas, arrastre, filtros y selector de duplicado. | P4 | Medio |
 | P6 | Detalle del issue: H1, descripción con emojis, propiedades, responsables múltiples, etiqueta. | P4 | Medio |
@@ -417,6 +433,7 @@ La numeración original se conserva: Q1, Q4, Q17 y Q18 están resueltas (D1, D2,
 | P8 | Comentarios en hilo (`parent_comment_id`), orden descendente, edición/borrado, auditoría `comment.*`. | P6 | Bajo |
 | P9 | Adjuntos: bucket privado, políticas de Storage, subida y URL firmada, `attachment.*`. | P6, P8 | Medio-alto (Storage por primera vez) |
 | P10 | E2E (Admin, Seller y Dev), pulido de accesibilidad y actualización de docs de estado. | P5–P9 | Bajo |
+| P11 | **Opcional, futuro (D7c):** «Invitar usuario» en Ajustes → Equipo (`inviteUserByEmail` o `generateLink` + Resend, solo Admin), alta de perfil con rol elegido y `team.user_invited`; revisar el rol por defecto de `handle_new_user()`. | P1c | Medio |
 
 Las migraciones las aplica Ociel a mano en producción, como en las demás features.
 
