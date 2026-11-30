@@ -1,0 +1,343 @@
+# Projects / Issues — Future Requirement
+
+> **Status:** proposed, not implemented · requirements from Ociel; the rest is a draft pending validation · **Updated:** 2026-11-30
+> **Do not present as current behaviour:** the tables `projects`, `issues`, `issue_comments`, `issue_assignees` and `issue_labels` do not exist, nor do the `/proyectos` page and `/api/projects` routes, nor any project audit events. Docs only: this spec ships no code and no migrations.
+> Spanish version (primary): [`projects-issues.es.md`](./projects-issues.es.md).
+
+## 1. Context and goal
+
+GDW qualifies leads up to `Cliente`. When there is work to deliver (or track) for a lead, there is nowhere to organise it today. This spec adds a per-project work board, using **Linear** as the reference model (public docs: issues, projects, workflow statuses, sub-issues, comments, priority, labels, assignee, duplicates, attachments). It is adapted, not copied: section 3 lists where GDW deliberately differs.
+
+Owner requirements (Ociel), unchanged:
+
+1. A lead can have **many projects**; a project belongs to **exactly one lead** (1:N).
+2. Navigation: a **"Proyectos"** folder/list shows all projects. Opening one opens its board, called **"Issues"**.
+3. Columns/statuses: **Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate**.
+4. Each issue: title as **H1**; description with **emojis and attachments**; **sub-issues**; **comments below, newest first**, with **threaded replies**.
+5. Each issue: **3-level priority**, **one or more assignees**, and **one label**; creating a label is **free text** for now.
+
+### What exists today
+
+| Piece | Current fact |
+| --- | --- |
+| Roles | Enum `public.app_role`: `Admin`, `Seller`, `Viewer`; `profiles.role`; helper `public.current_app_role()`. |
+| Lead RLS | A Seller only sees leads with `responsable = auth.uid()`; Viewer reads the whole portfolio, read-only; Admin everything. |
+| API RBAC | `requireApiSession`, `requireApiRole`, `requireAdmin`, `requireLeadWriter` (`src/lib/api-auth.ts`). Viewer: 403 `forbidden`. |
+| Audit | `public.audit_log` implemented (see [`audit-trail.md`](./audit-trail.md)): append-only, server-only writes via `logAudit`, `action` in `entity.verb` format, columns `actor_id`, `actor_role`, `entity`, `entity_id`, `lead_id`, `diff`. |
+| Storage | The repo has no buckets. [`client-portal.es.md`](./client-portal.es.md) proposes `project-files`; Correo proposes attachments in Storage. Neither exists yet. |
+| Board | The lead Kanban exists (`src/components/kanban/kanban-board.tsx`, drag → `PATCH`). It is the UX reference for column dragging. |
+| Team | `GET /api/team` (Admin only) lists users via `auth.admin.listUsers()`. Seller and Viewer see "You" / "Someone else" in audit. |
+
+> **Clash with the client portal (important).** [`client-portal.es.md`](./client-portal.es.md) already proposes a `projects` table with a **unique** `lead_id` (one project per lead, for the client-facing trace). This spec requires 1:N, so the two proposals cannot coexist as written. See open question Q1. This spec uses `projects` as Ociel asked; the portal would have to be reconciled (e.g. point at one of these projects).
+
+## 2. Glossary
+
+| Term | Meaning in GDW |
+| --- | --- |
+| **Project** | Work container tied to exactly one lead. A lead has 0..N projects. |
+| **Issue** | Unit of work inside a project: title, description, status, priority, assignees, label. |
+| **Sub-issue** | Issue with `parent_issue_id`. Belongs to the same project as its parent. |
+| **Board (Issues)** | Kanban view of a project's issues, one column per status. |
+| **Status** | Board column. Seven fixed values (section 6). |
+| **Status category** | Semantic grouping: open, in progress, closed (section 6). |
+| **Priority** | `high`, `medium`, `low`. Always one. |
+| **Assignee** | Internal user assigned. An issue allows several. |
+| **Label** | Short free text, one per issue in v1. |
+| **Duplicate** | Closed status with a `duplicate_of` link to the original issue. |
+| **Thread** | Root comment plus its replies (`parent_comment_id`). |
+
+## 3. Linear reference and deliberate differences
+
+| Topic | Linear | GDW v1 | Reason |
+| --- | --- | --- | --- |
+| Hierarchy | Workspace → Team → Project → Issue. A project can span several issues and teams. | Lead → Project → Issue. No teams. | GDW's axis is the lead. |
+| Statuses | Categories (Backlog, Unstarted, Started, Completed, Canceled); each team defines its own statuses. `Duplicate` is a status in the Canceled category. | Seven **fixed** statuses (Ociel). Mapped to categories in section 6. | Simplicity; no per-team configuration. |
+| Priority | 5 levels (No priority, Urgent, High, Medium, Low). | **3 levels**: High, Medium, Low. No "none": default Medium. | Requirement. |
+| Assignee | **One** per issue. | **Several** (`issue_assignees`). | Requirement. Changes "my issues" views and the filter. |
+| Labels | Several per issue; groups; defined per team/workspace. | **One**, free text, no managed catalogue (table `labels` only dedupes and suggests). | Requirement "free text for now". |
+| Sub-issues | Nested with no practical fixed limit; parent can auto-close. | Nested with a proposed depth cap of 2 (issue → sub-issue); no auto-close. | Avoid deep trees on a small board. See Q6. |
+| Comments | Threads with replies, reactions, resolve thread; Markdown. | Threads with one reply level; **descending** order; no reactions or "resolve" in v1. | Ordering requirement; rest out of v1. |
+| Duplicates | Marking a duplicate closes the issue and links the original. | Same: status `Duplicate` requires `duplicate_of`. | Keep the semantics. |
+| Attachments | Files in description/comments and links (integration attachments). | Files in Storage, in description and comments. No integrations. | Scope. |
+| Cycles, estimates, saved views, SLAs, templates | Exist. | **Out of v1** (section 12). | Scope. |
+
+## 4. User stories per role
+
+Consistent with existing RBAC. "Seeing" a project = being able to see its lead.
+
+**Admin**
+- I see all projects of all leads and create projects on any lead.
+- I create, edit, move and delete (archive) any issue, sub-issue and comment.
+- I assign any internal user (Admin or Seller; Viewer? see Q4).
+- I hard-delete a project or another user's comment (moderation).
+- I review project audit in Settings → Change history.
+
+**Seller**
+- I only see projects of leads I can see (`leads.responsable = auth.uid()`).
+- I create projects on my leads; I create and edit issues, sub-issues and comments there.
+- I change status and priority, drag between columns, assign myself and other internal users who can also see that lead (see Q4).
+- I edit/delete only my own comments.
+- I do not see projects of other sellers' leads, nor their audit events.
+
+**Viewer**
+- I see all projects and issues (as I see the whole portfolio), read-only.
+- I cannot create, edit, drag, comment or attach. The UI hides or disables actions; the API returns 403 `forbidden` and RLS enforces it anyway.
+- I can filter, open detail, and download attachments (signed URL).
+
+**Demo visitor:** no write access (403 `demo_readonly`), as in the rest of the app.
+
+## 5. Proposed data model (PROPOSED)
+
+No migration exists. This is a sketch for validation; final names are fixed in the migration PR.
+
+```sql
+CREATE TYPE public.issue_status AS ENUM
+  ('backlog','todo','in_progress','in_review','done','canceled','duplicate');
+CREATE TYPE public.issue_priority AS ENUM ('high','medium','low');
+
+CREATE TABLE public.projects (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  lead_id     uuid NOT NULL REFERENCES public.leads(id) ON DELETE RESTRICT, -- 1:N, no UNIQUE
+  name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  description text,
+  archived    boolean NOT NULL DEFAULT false,
+  created_by  uuid NOT NULL REFERENCES auth.users(id),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON public.projects (lead_id);
+
+CREATE TABLE public.issues (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id      uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+  parent_issue_id uuid NULL REFERENCES public.issues(id) ON DELETE CASCADE,
+  number          integer NOT NULL,                -- sequential per project (GDW-12 in UI: see Q7)
+  title           text NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+  description     text,                            -- Markdown + Unicode emoji; attachments by reference
+  status          public.issue_status NOT NULL DEFAULT 'backlog',
+  priority        public.issue_priority NOT NULL DEFAULT 'medium',
+  label           text NULL CHECK (label IS NULL OR length(label) BETWEEN 1 AND 40),
+  duplicate_of    uuid NULL REFERENCES public.issues(id) ON DELETE SET NULL,
+  position        double precision NOT NULL DEFAULT 0,  -- order within the column
+  created_by      uuid NOT NULL REFERENCES auth.users(id),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  closed_at       timestamptz NULL,                -- set on entering done/canceled/duplicate
+  UNIQUE (project_id, number),
+  CHECK (parent_issue_id IS NULL OR parent_issue_id <> id),
+  CHECK (duplicate_of IS NULL OR duplicate_of <> id),
+  CHECK ((status = 'duplicate') = (duplicate_of IS NOT NULL))
+);
+CREATE INDEX ON public.issues (project_id, status, position);
+CREATE INDEX ON public.issues (parent_issue_id);
+
+CREATE TABLE public.issue_assignees (
+  issue_id    uuid NOT NULL REFERENCES public.issues(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  assigned_by uuid NOT NULL REFERENCES auth.users(id),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (issue_id, user_id)
+);
+
+CREATE TABLE public.issue_labels (          -- "labels": suggestion catalogue, free text
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name       text NOT NULL,
+  created_by uuid NOT NULL REFERENCES auth.users(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX ON public.issue_labels (lower(name));
+
+CREATE TABLE public.issue_comments (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  issue_id          uuid NOT NULL REFERENCES public.issues(id) ON DELETE CASCADE,
+  parent_comment_id uuid NULL REFERENCES public.issue_comments(id) ON DELETE CASCADE,
+  author_id         uuid NOT NULL REFERENCES auth.users(id),
+  body              text NOT NULL CHECK (length(body) BETWEEN 1 AND 10000),
+  edited_at         timestamptz NULL,
+  created_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON public.issue_comments (issue_id, created_at DESC);
+
+CREATE TABLE public.issue_attachments (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  issue_id      uuid NOT NULL REFERENCES public.issues(id) ON DELETE CASCADE,
+  comment_id    uuid NULL REFERENCES public.issue_comments(id) ON DELETE CASCADE, -- NULL = in description
+  storage_path  text NOT NULL,   -- private bucket, e.g. issue-attachments/{project_id}/{issue_id}/{uuid}-{name}
+  file_name     text NOT NULL,
+  mime_type     text NOT NULL,
+  size_bytes    bigint NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 52428800),
+  uploaded_by   uuid NOT NULL REFERENCES auth.users(id),
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+```
+
+Notes:
+
+- **`labels` vs. free text.** `issues.label` stores the text. `issue_labels` is only an autocomplete catalogue to avoid "Bug"/"bug"/"BUG". If Ociel prefers no catalogue, drop the table (Q5). When multiple labels per issue arrive, `issues.label` is replaced by a join table.
+- **Sub-issues.** `parent_issue_id` may only point to an issue of the **same `project_id`** (trigger) and, in v1, to an issue that is not itself a sub-issue (depth 2).
+- **Threads.** `parent_comment_id` may only point to a root comment of the same `issue_id` (trigger): replies to replies are flattened to the root.
+- **Comment order.** The API returns roots by `created_at DESC`. Replies inside a thread go **ascending** (chronological) so they read as a conversation; a design decision to confirm (Q8).
+- **Attachments.** Private bucket `issue-attachments`, 50 MB per file (consistent with portal and Correo), short-lived signed URL, never a public URL. Emoji are Unicode in `description`/`body` (no table). Images inserted in the description are referenced by `issue_attachments.id`.
+- **`number`.** Sequential per project, assigned server-side inside a transaction.
+- **`updated_at`** via trigger; `closed_at` is set by the API on moving to a closed status and cleared on reopen.
+
+### RLS (PROPOSED)
+
+RLS enabled on every table; `anon` has no access.
+
+- **`projects` SELECT:** Admin and Viewer all; Seller only if `EXISTS` on `public.leads` for that `lead_id` (lead RLS already applies `responsable = auth.uid()`), the same pattern as `audit_log`.
+- **`projects` INSERT/UPDATE:** Admin, and Seller with access to the lead. Never Viewer. DELETE Admin only; the app archives (`archived`).
+- **`issues`, `issue_assignees`, `issue_labels` (read/write), `issue_comments`, `issue_attachments`:** inherit via `EXISTS` on a visible `projects` row. Write: Admin and Seller with project access. Viewer SELECT only.
+- **`issue_comments` UPDATE/DELETE:** author (Seller) or Admin.
+- **`issue_assignees`:** a trigger checks `user_id` is a user with a profile and role Admin/Seller (and, for a Seller, who can see the lead; see Q4).
+- **Storage:** private bucket; `storage.objects` policies analogous (read via `EXISTS` on a visible `issue_attachments`; upload only by server with the service role or an equivalent policy). No `anon` access.
+- **App writes** go through API routes that validate role (`requireLeadWriter`-style) and RLS as well; defence in depth.
+- If a lead is reassigned and the Seller loses access, they also lose its projects (direct consequence of inheriting RLS).
+- **Archived lead:** projects stay visible but read-only (Q9).
+
+## 6. Status semantics
+
+| Status | Label | Category (Linear) | Closed? |
+| --- | --- | --- | --- |
+| `backlog` | Backlog | Backlog | No |
+| `todo` | Todo | Unstarted | No |
+| `in_progress` | In Progress | Started | No |
+| `in_review` | In Review | Started | No |
+| `done` | Done | Completed | **Yes** |
+| `canceled` | Canceled | Canceled | **Yes** |
+| `duplicate` | Duplicate | Canceled | **Yes** |
+
+Rules:
+
+- **Closed** are `done`, `canceled` and `duplicate`: they set `closed_at`, leave the "open" counters, and can be hidden with the "Hide closed" filter.
+- **`duplicate` requires `duplicate_of`.** Dragging to that column opens an original-issue picker (search within the same project, and across projects of the same lead if Ociel approves, Q10). It cannot point to itself or to another duplicate (resolved to the root).
+- Leaving `duplicate` clears `duplicate_of`.
+- **Free transitions** among the seven statuses (like the lead Kanban); no strict state machine. Reopening (closed to open) clears `closed_at`.
+- **Sub-issues:** the parent's status is not derived from its children in v1; the detail shows a "2/5 done" indicator. Closing a parent with open children asks for confirmation (no auto-close).
+- New issues default to `backlog` (or the column the "+" was pressed in).
+
+## 7. Board UX
+
+**Navigation**
+
+- **"Proyectos"** entry in `app-sidebar.tsx` → `/proyectos`: list of all projects (name, lead, open issue count, last activity), with search and lead filter. "New project" button (pick a lead; the lead page also has a "Projects" block with a shortcut and "New project" pre-bound to that lead).
+- Opening a project → `/proyectos/[id]` shows the **"Issues"** board.
+
+**Board**
+
+- Seven columns in the order of section 6, with counters. `Canceled` and `Duplicate` may be collapsed by default (UX decision to confirm).
+- Card: number, title, priority chip, assignee avatars (stacked, max 3 + "+N"), label, sub-issue and comment indicators.
+- **Drag between columns** and reorder within one (`position`); optimistic update with rollback if the API fails (like `patchStatus` in the lead Kanban). Dropping on `Duplicate` opens the original picker.
+- **Filters** (combinable, in the URL as query params): priority (multi), assignee (multi, including "Me" and "Unassigned"), label (text/autocomplete), hide closed. With multiple assignees, filtering by a person shows the issue if they are **one of** the assignees.
+- Viewer: drag and "+" disabled.
+- Quick create: "+" in the column header (title only; the rest later).
+- Accessibility: keyboard alternative to dragging ("Move to…" menu on the card); ES/EN i18n.
+
+## 8. Issue detail UX
+
+- Opens as a side panel/modal with its own URL (`/proyectos/[id]/issues/[n]`).
+- **Title as H1** (a single `<h1>` per view), inline-editable for those who can write.
+- **Description:** Markdown editor with **emojis** (picker and direct Unicode) and **attachments** via drag/paste; inline images, other files as a downloadable list. 50 MB per file cap.
+- Properties in a sidebar: status, priority (high/medium/low), assignees (multi-select), label (free text with suggestions), project/lead (link to the lead page), dates, `duplicate_of` when applicable.
+- **Sub-issues:** list under the description with status, assignees and "+ Add sub-issue"; each opens its own detail and shows its parent in the header.
+- **Comments below the issue, newest first.** A new-comment box above the list; each comment has "Reply" and replies appear indented under their root. Edit/delete own; Admin moderates. Deleted comments with replies leave "Comment deleted".
+- Issue **history** (status, priority, assignee changes) from `audit_log`, like the lead's "History" section.
+
+## 9. Audit events
+
+`entity.verb` format (already accepted by the `audit_log` format CHECK; **no constraint change needed**, though a migration may be wanted for indexes on new entities). Server-only writes via `logAudit`. `lead_id` is always filled (a project hangs from a lead), so a Seller sees these events under the same rule as the rest. Description and comment text is **not** stored in the diff (field names, ids and counters only), as elsewhere in audit.
+
+| Action | Source | Diff / `meta` |
+| --- | --- | --- |
+| `project.created` | `POST /api/projects` | fields; `meta.leadId` |
+| `project.updated` | `PATCH /api/projects/:id` | name/description by field name only |
+| `project.archived` | `DELETE /api/projects/:id` | `["archived"]` |
+| `issue.created` | `POST /api/projects/:id/issues` | `meta`: `number`, `parentIssueId` |
+| `issue.updated` | `PATCH /api/issues/:id` | title/description by name; `label` before→after |
+| `issue.status_changed` | same and `POST /api/issues/:id/move` | status before→after; `meta.duplicateOf` |
+| `issue.priority_changed` | same | priority before→after |
+| `issue.assignees_changed` | `PUT /api/issues/:id/assignees` | `meta`: `added`, `removed` (ids) |
+| `issue.archived` | `DELETE /api/issues/:id` | `["archived"]` (v1 proposes soft delete; see Q11) |
+| `comment.created` | `POST /api/issues/:id/comments` | `meta`: `commentId`, `parentCommentId`, attachment count |
+| `comment.edited` | `PATCH /api/comments/:id` | `["body"]` only |
+| `comment.deleted` | `DELETE /api/comments/:id` | `meta.commentId`; an Admin deleting another's comment shows in `actor_role` |
+| `attachment.added` | `POST /api/issues/:id/attachments` | `meta`: `attachmentId`, size, type |
+| `attachment.removed` | `DELETE /api/attachments/:id` | `meta.attachmentId` |
+
+One row per mutation; if a PATCH mixes fields, precedence is status > assignees > priority > rest (as for leads). `entity` = `project`, `issue`, `comment`, `attachment`; `entity_id` = the matching id. No audit for demo visitors or with `AUTH_DISABLED`.
+
+## 10. API routes (sketch, PROPOSED)
+
+All require a session (`requireApiSession`). Writes: `requireLeadWriter` (Admin/Seller) plus RLS; Viewer gets 403 `forbidden`.
+
+| Method and route | Description |
+| --- | --- |
+| `GET /api/projects` | List (filters `leadId`, `q`, `archived`; paginated). |
+| `POST /api/projects` | Create `{ leadId, name, description? }`. |
+| `GET/PATCH/DELETE /api/projects/:id` | Detail, edit, archive. |
+| `GET /api/projects/:id/issues` | Board issues (filters `priority`, `assignee`, `label`, `status`, `includeClosed`). |
+| `POST /api/projects/:id/issues` | Create `{ title, description?, status?, priority?, label?, assignees?, parentIssueId? }`. |
+| `GET/PATCH/DELETE /api/issues/:id` | Detail (with sub-issues and attachments), edit, archive. |
+| `POST /api/issues/:id/move` | `{ status, position, duplicateOf? }` for dragging. |
+| `PUT /api/issues/:id/assignees` | `{ userIds: [...] }` replaces the set. |
+| `GET /api/issues/:id/comments` | Threads, roots `DESC`. |
+| `POST /api/issues/:id/comments` | `{ body, parentCommentId? }`. |
+| `PATCH/DELETE /api/comments/:id` | Edit/delete own (Admin any). |
+| `POST /api/issues/:id/attachments` | Prepare upload (signed upload URL) and record metadata. |
+| `GET /api/attachments/:id/url` | Short-lived signed download URL. |
+| `GET /api/issues/labels` | Label suggestions (autocomplete). |
+| `GET /api/projects/:id/assignable` | Assignable users (without exposing emails to Seller/Viewer; display name or "You"/"Someone else" per the audit policy, Q4). |
+
+Errors use the existing `{ error, code }` shape. Validation with the domain schemas in `src/lib/domain/` (repo convention).
+
+## 11. Acceptance criteria (v1)
+
+1. A lead allows several projects; a project cannot have two leads, and cannot change lead (or only Admin, Q12).
+2. "Proyectos" lists everything the role can see; a Seller does not see projects of other sellers' leads, neither via API nor direct RLS.
+3. A Viewer writes nothing (API 403, RLS rejects); can read and download attachments.
+4. The board shows the seven statuses and dragging persists status and order; dropping on `Duplicate` without an original does not complete.
+5. Detail shows the title in an `<h1>`, description with emojis and attachments, sub-issues, and comments in descending order with nested replies.
+6. Every issue always has a priority (high/medium/low), 0..N assignees and 0..1 free-text label.
+7. Each mutation in section 9 creates an `audit_log` row with the right actor, with no text content.
+8. Attachments are only served via signed URL and respect the 50 MB cap.
+
+## 12. Out of scope for v1
+
+Cycles/sprints and milestones, estimates and points, notifications (email, in-app, `@` mentions), issue subscriptions/following, reactions and "resolve thread" on comments, saved views and filters, configurable statuses/workflows, multiple labels and label groups, issue templates, relations beyond parent/duplicate (blocks/related), due dates and SLAs, import/export (CSV, Linear), integrations (GitHub, Slack), global full-text search, real-time collaborative editing, automations (auto-close, auto-archive), client access (that is the portal), List/Timeline views (board only).
+
+## 13. Open questions for Ociel
+
+1. **Clash with the client portal.** The portal already proposes `projects.lead_id` unique (1 project per lead). Here it is 1:N. Do these projects replace the portal's (the portal points to one flagged, e.g. `projects.client_visible`), or is one table renamed (e.g. `work_projects`)? *Recommendation:* a single 1:N `projects` table and the portal references a specific project.
+2. **UI naming:** "Proyectos" and "Issues" as-is, or Spanish "Incidencias/Tareas"? Show an identifier such as `GDW-12`?
+3. **Internal only?** Will issues ever be shared with the client (portal), or never in v1?
+4. **Who is assignable?** Only Admin and Seller? Can a Seller assign another Seller who cannot see that lead (would break RLS), or only users who already see the lead? Can Viewers, who cannot write, be assignees? How are names shown to Seller/Viewer (today only "You"/"Someone else")?
+5. **Label:** suggestion catalogue (`issue_labels`) or fully free text with no table? Required or optional? (Proposed: optional, single, 40 chars.)
+6. **Sub-issues:** depth 2 or unlimited? May a sub-issue differ in status from its parent, and may the parent close with open children (confirmation proposed)?
+7. **Numbering:** `number` per project or global? Visible prefix?
+8. **Reply order inside a thread:** root comments are descending (requirement). Replies ascending (proposed) or also descending?
+9. **Archived or `Descartado` lead:** are its projects read-only, visible or hidden? May projects be created on leads that are not `Cliente`?
+10. **Duplicates across projects:** `duplicate_of` only within the project, or across projects of the same lead?
+11. **Deletion:** are issues and comments hard-deleted or archived? And deleting a project with issues (archive proposed)? Must fit the existing personal-data retention policy.
+12. **Can a project move to another lead?** Admin only?
+13. **Canceled/Duplicate columns:** always visible or collapsed by default?
+14. **Attachment quota and types:** 50 MB per file (as portal and Correo); any per-issue/project limit, blocked file types, expiry as in the portal (2 weeks) or keep indefinitely? Depends on the Storage quota.
+15. **Comment editing:** time window, visible "edited" mark?
+16. **Default priority:** Medium, or "no priority" as in Linear (not possible with 3 mandatory levels)?
+
+## 14. Proposed small PRs
+
+| PR | Content | Depends on | Risk |
+| --- | --- | --- | --- |
+| P0 | Resolve Q1 and Q4 and update [`client-portal.es.md`](./client-portal.es.md) if needed (docs only). | — | Low |
+| P1 | Migration: enums, `projects`, RLS and triggers; domain `src/lib/domain/project.ts`; RLS tests (Admin/Seller/Viewer). | P0 | Medium (RLS) |
+| P2 | Projects API + `project.*` audit; permissions with unit tests (Viewer 403). | P1 | Low |
+| P3 | UI: "Proyectos" in the sidebar, list, create, and lead-page block; i18n. | P2 | Low |
+| P4 | Issues migration and API (CRUD, `number`, `position`, `closed_at`), `issue.*` audit. | P2 | Medium |
+| P5 | "Issues" board: columns, cards, drag, filters and duplicate picker. | P4 | Medium |
+| P6 | Issue detail: H1, description with emojis, properties, multiple assignees, label. | P4 | Medium |
+| P7 | Sub-issues (`parent_issue_id`, validations, list in detail). | P6 | Low |
+| P8 | Threaded comments (`parent_comment_id`), descending order, edit/delete, `comment.*` audit. | P6 | Low |
+| P9 | Attachments: private bucket, Storage policies, upload and signed URL, `attachment.*`. | P6, P8 | Medium-high (first use of Storage) |
+| P10 | E2E (Admin and Seller), accessibility polish, status-doc updates. | P5–P9 | Low |
+
+Ociel applies migrations by hand in production, as with the other features.
