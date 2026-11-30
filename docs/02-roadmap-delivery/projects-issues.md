@@ -20,7 +20,7 @@ Owner requirements (Ociel), unchanged:
 
 | Piece | Current fact |
 | --- | --- |
-| Roles | Enum `public.app_role`: `Admin`, `Seller`, `Viewer`; `profiles.role`; helper `public.current_app_role()`. |
+| Roles | Enum `public.app_role`: `Admin`, `Seller`, `Viewer` (no `Dev`, see D6); `profiles.role`; `profiles` only has `id`, `role`, `created_at` (no name, see D5); helper `public.current_app_role()`. |
 | Lead RLS | A Seller only sees leads with `responsable = auth.uid()`; Viewer reads the whole portfolio, read-only; Admin everything. |
 | API RBAC | `requireApiSession`, `requireApiRole`, `requireAdmin`, `requireLeadWriter` (`src/lib/api-auth.ts`). Viewer: 403 `forbidden`. |
 | Audit | `public.audit_log` implemented (see [`audit-trail.md`](./audit-trail.md)): append-only, server-only writes via `logAudit`, `action` in `entity.verb` format, columns `actor_id`, `actor_role`, `entity`, `entity_id`, `lead_id`, `diff`. |
@@ -41,7 +41,9 @@ Owner requirements (Ociel), unchanged:
 | **Status** | Board column. Seven fixed values (section 6). |
 | **Status category** | Semantic grouping: open, in progress, closed (section 6). |
 | **Priority** | `high`, `medium`, `low`. Always one. |
-| **Assignee** | User with access to the project (Admin or the lead's Seller) assigned to the issue. An issue allows several. Viewers are not assignable. |
+| **Assignee** | User with access to the project (Admin, the lead's Seller or a Dev member of the project) assigned to the issue. An issue allows several. Viewers are not assignable. |
+| **Dev** | Proposed role (D6): a developer who only sees projects an Admin adds them to. Cannot see the CRM. |
+| **Project member** | A `project_members` row: an internal user (in practice a Dev) with explicit access to a project. |
 | **Label** | Short free text, one per issue in v1. |
 | **Duplicate** | Closed status with a `duplicate_of` link to the original issue. |
 | **Thread** | Root comment plus its replies (`parent_comment_id`). |
@@ -63,12 +65,13 @@ Owner requirements (Ociel), unchanged:
 
 ## 4. User stories per role
 
-Consistent with existing RBAC. "Seeing" a project = being able to see its lead.
+Consistent with existing RBAC. "Seeing" a project = being able to see its lead, **or being a project member** (Dev role, D6).
 
 **Admin**
 - I see all projects of all leads and create projects on any lead.
 - I create, edit, move and delete (archive) any issue, sub-issue and comment.
-- I assign issues to anyone with access to the project: Admins and the Seller responsible for its lead (D2). Viewers are not assignable.
+- I assign issues to anyone with access to the project: Admins, the Seller responsible for its lead and Dev members of the project (D2, D6). Viewers are not assignable.
+- I add and remove (Dev) members of a project (D6) and correct any user's display name (D5).
 - I hard-delete a project or another user's comment (moderation).
 - I review project audit in Settings → Change history.
 
@@ -78,6 +81,12 @@ Consistent with existing RBAC. "Seeing" a project = being able to see its lead.
 - I change status and priority, drag between columns, assign only users with access to that project (D2). Today, with a single `responsable` per lead, that is myself and the Admins.
 - I edit/delete only my own comments.
 - I do not see projects of other sellers' leads, nor their audit events.
+
+**Dev (new role, D6)**
+- I do not see the pipeline or the CRM: no lead list, no lead records, no Correo, no statistics. I land directly on "Proyectos".
+- I only see projects an Admin added me to as a member, with minimal lead info: its name/company in the project header, no contact data.
+- In those projects I create and edit issues and sub-issues, change status, comment and reply, upload attachments, and can be an assignee.
+- I edit/delete only my own comments. I do not create projects (Q19), manage members, or see the global audit.
 
 **Viewer**
 - I see all projects and issues (as I see the whole portfolio), read-only.
@@ -181,15 +190,33 @@ Notes:
 - **`number`.** Sequential per project, assigned server-side inside a transaction.
 - **`updated_at`** via trigger; `closed_at` is set by the API on moving to a closed status and cleared on reopen.
 
+**`project_members` and the `Dev` role (D6).** This table name is new and distinct from the portal's client accounts (renamed to `portal_members` in [`client-portal.es.md`](./client-portal.es.md)).
+
+```sql
+-- PROPOSED — sketch. Requires extending enum app_role (ADD VALUE 'Dev') and the CHECKs
+-- that list roles (e.g. audit_log.actor_role); migration applied by hand by Ociel.
+CREATE TABLE public.project_members (
+  project_id uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+  user_id    uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  added_by   uuid NOT NULL REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (project_id, user_id)
+);
+
+ALTER TABLE public.profiles ADD COLUMN display_name text NULL
+  CHECK (display_name IS NULL OR length(display_name) BETWEEN 1 AND 80); -- D5
+```
+
 ### RLS (PROPOSED)
 
 RLS enabled on every table; `anon` has no access.
 
-- **`projects` SELECT:** Admin and Viewer all; Seller only if `EXISTS` on `public.leads` for that `lead_id` (lead RLS already applies `responsable = auth.uid()`), the same pattern as `audit_log`.
-- **`projects` INSERT/UPDATE:** Admin, and Seller with access to the lead. Never Viewer. DELETE Admin only; the app archives (`archived`).
-- **`issues`, `issue_assignees`, `issue_labels` (read/write), `issue_comments`, `issue_attachments`:** inherit via `EXISTS` on a visible `projects` row. Write: Admin and Seller with project access. Viewer SELECT only.
-- **`issue_comments` UPDATE/DELETE:** author (Seller) or Admin.
-- **`issue_assignees`:** a trigger checks `user_id` is an Admin or Seller **with access to the project** (same rule as `canWriteLead`: Admin, or Seller with `leads.responsable = user_id`). It rejects Viewers and Sellers without access, enforced by the database and not only the UI (D2).
+- **`projects` SELECT:** Admin and Viewer all; Seller only if `EXISTS` on `public.leads` for that `lead_id` (lead RLS already applies `responsable = auth.uid()`), the same pattern as `audit_log`; **Dev only if a member** (`EXISTS` in `project_members` with `user_id = auth.uid()`). A Dev does not read `public.leads`: the lead name for the header is served by the server with just that field (D6).
+- **`projects` INSERT/UPDATE:** Admin, and Seller with access to the lead. Never Viewer; never Dev (Q19). DELETE Admin only; the app archives (`archived`).
+- **`issues`, `issue_assignees`, `issue_labels` (read/write), `issue_comments`, `issue_attachments`:** inherit via `EXISTS` on a visible `projects` row, which includes Dev members. Write: Admin, Seller with project access and Dev member. Viewer SELECT only.
+- **`issue_comments` UPDATE/DELETE:** author (Seller or Dev) or Admin.
+- **`issue_assignees`:** a trigger checks `user_id` is an Admin, a Seller **with access to the project** (same rule as `canWriteLead`: `leads.responsable = user_id`) or a Dev member of the project. It rejects Viewers, Sellers without access and non-member Devs, enforced by the database and not only the UI (D2).
+- **`project_members`:** SELECT for Admin and for the user themselves (own rows); INSERT/DELETE Admin only (Q20: the lead's Seller too?). Trigger: `user_id` must have role `Dev` (or `Seller`, Q20). Removing a Dev also deletes their `issue_assignees` rows in that project.
 - **Storage:** private bucket; `storage.objects` policies analogous (read via `EXISTS` on a visible `issue_attachments`; upload only by server with the service role or an equivalent policy). No `anon` access.
 - **App writes** go through API routes that validate role (`requireLeadWriter`-style) and RLS as well; defence in depth.
 - If a lead is reassigned and the Seller loses access, they also lose its projects (direct consequence of inheriting RLS).
@@ -220,6 +247,7 @@ Rules:
 
 **Navigation**
 
+- Dev role: after login lands on `/proyectos` (not the Dashboard), and the sidebar only shows "Proyectos" and Settings (their display name). `src/proxy.ts` and `requireApiRole` return 403 on CRM routes, as for other roles without access.
 - **"Proyectos"** entry in `app-sidebar.tsx` → `/proyectos`: list of all projects (name, lead, open issue count, last activity), with search and lead filter. "New project" button (pick a lead; the lead page also has a "Projects" block with a shortcut and "New project" pre-bound to that lead).
 - Opening a project → `/proyectos/[id]` shows the **"Issues"** board.
 
@@ -252,6 +280,9 @@ Rules:
 | `project.created` | `POST /api/projects` | fields; `meta.leadId` |
 | `project.updated` | `PATCH /api/projects/:id` | name/description by field name only |
 | `project.archived` | `DELETE /api/projects/:id` | `["archived"]` |
+| `project.member_added` | `PUT /api/projects/:id/members/:userId` | `meta`: `userId` (never email) |
+| `project.member_removed` | `DELETE /api/projects/:id/members/:userId` | `meta`: `userId`, number of assignments removed |
+| `profile.display_name_changed` | `PATCH /api/profile` (D5) | `["display_name"]` only, no values |
 | `issue.created` | `POST /api/projects/:id/issues` | `meta`: `number`, `parentIssueId` |
 | `issue.updated` | `PATCH /api/issues/:id` | title/description by name; `label` before→after |
 | `issue.status_changed` | same and `POST /api/issues/:id/move` | status before→after; `meta.duplicateOf` |
@@ -268,10 +299,12 @@ One row per mutation; if a PATCH mixes fields, precedence is status > assignees 
 
 ## 10. API routes (sketch, PROPOSED)
 
-All require a session (`requireApiSession`). Writes: `requireLeadWriter` (Admin/Seller) plus RLS; Viewer gets 403 `forbidden`.
+All require a session (`requireApiSession`). Writes: Admin, Seller with access and Dev member, plus RLS; Viewer gets 403 `forbidden`. A Dev gets 403 on any lead route. A `requireProjectWriter`-style helper is needed (today's `requireLeadWriter` does not cover Dev).
 
 | Method and route | Description |
 | --- | --- |
+| `GET/PUT/DELETE /api/projects/:id/members` | List and manage members (add/remove Admin only; read for members). |
+| `PATCH /api/profile` | A user edits their own `display_name` (D5); an Admin can correct another's via `PATCH /api/team`. |
 | `GET /api/projects` | List (filters `leadId`, `q`, `archived`; paginated). |
 | `POST /api/projects` | Create `{ leadId, name, description? }`. |
 | `GET/PATCH/DELETE /api/projects/:id` | Detail, edit, archive. |
@@ -286,7 +319,7 @@ All require a session (`requireApiSession`). Writes: `requireLeadWriter` (Admin/
 | `POST /api/issues/:id/attachments` | Prepare upload (signed upload URL) and record metadata. |
 | `GET /api/attachments/:id/url` | Short-lived signed download URL. |
 | `GET /api/issues/labels` | Label suggestions (autocomplete). |
-| `GET /api/projects/:id/assignable` | Assignable users: only Admins and the lead's responsible Seller (D2). No emails exposed to Seller/Viewer; display name or "You"/"Someone else" per the audit policy (D4). |
+| `GET /api/projects/:id/assignable` | Assignable users: Admins, the lead's responsible Seller and Dev members of the project (D2, D6). No emails exposed to Seller/Viewer; display name or "You"/"Someone else" per the audit policy (D4). |
 
 Errors use the existing `{ error, code }` shape. Validation with the domain schemas in `src/lib/domain/` (repo convention).
 
@@ -322,20 +355,29 @@ How lead visibility works today (verified in the code and migrations `2026092200
 - **Reassignment:** an Admin may leave a lead unassigned or hand it to someone else. A Seller can only keep it assigned to themselves: they cannot return it to the queue or hand it over (`assignmentAllowed`, `enforce-lead-write.ts`).
 - Child tables (`lead_activities`, `audit_log` rows with `lead_id`) inherit that visibility via `EXISTS` on `leads`.
 
-Consequence for a project's assignable set, **today**: every Admin, plus the Seller who is the lead's `responsable`. If the lead has no responsible: Admins only. A Seller cannot assign another Seller (who cannot see the lead) or a Viewer. If the lead's `responsable` changes, issue assignments of whoever loses access are left dangling; the behaviour (remove them automatically and audit it as `issue.assignees_changed`) is fixed in the P1/P4 PR. The rule is enforced in the database (trigger on `issue_assignees`) and in the API, not only in the UI.
+*Updated by D6:* the assignable set is every Admin, the lead's `responsable` Seller and the project's Dev members (Viewer still not assignable). Consequence **today** without Dev: every Admin, plus the Seller who is the lead's `responsable`. If the lead has no responsible: Admins only. A Seller cannot assign another Seller (who cannot see the lead) or a Viewer. If the lead's `responsable` changes, issue assignments of whoever loses access are left dangling; the behaviour (remove them automatically and audit it as `issue.assignees_changed`) is fixed in the P1/P4 PR. The rule is enforced in the database (trigger on `issue_assignees`) and in the API, not only in the UI.
 
 **D3. One portal-enabled project per lead in v1 (owner decision).** The partial unique index `projects_one_portal_per_lead` (`lead_id` where `portal_enabled`) is approved by Ociel for now. A lead can have many projects, but only one with a portal. See [`client-portal.es.md`](./client-portal.es.md).
 
-**D4. Names shown by display name only, never email (was Q17).** Assignees and comment authors are shown by **display name**, never email, and only to users who already have access to that project (Admins and the lead's Seller; the read-only Viewer sees names in issues of projects they can read). This does not change the existing "You"/"Someone else" masking elsewhere (lead list, lead record, audit).
+**D4. Names shown by display name only, never email (was Q17).** Assignees and comment authors are shown by **display name**, never email, and only to users who already have access to that project (Admins, the lead's Seller and Dev members; the read-only Viewer sees names in issues of projects they can read). The name comes from `profiles.display_name` (D5); if empty, "Usuario sin nombre" is shown, never the email. This does not change the existing "You"/"Someone else" masking elsewhere (lead list, lead record, audit).
 - *Rationale:* an email identifies a person outside the CRM and is not needed to work an issue; a name is. Limiting names to those who already see the project avoids turning issues into a team directory.
 - *How names are served:* server-side only, minimal fields (`id`, display name; no email, role or other data), filtered by the project's own RLS; the client never queries `profiles` or `auth.users`. There is no team-listing endpoint for Seller or Viewer: all they get is `GET /api/projects/:id/assignable`, scoped to the project. `GET /api/team` stays Admin-only. Comment author names are resolved in the same thread response.
 - *Requirement:* `profiles` has no name today (only `id`, `role`, `created_at`); a display-name field is needed, see Q18.
 
+**D5. Display name: `profiles.display_name` (was Q18).** New column. Each user edits their name in Settings and an Admin can correct it. If empty, "Usuario sin nombre" is shown, never the email. It is the source of the names in D4.
+
+**D6. New role `Dev` (developer).** Ociel initially thought Seller was the developer; it is not, so a separate role is needed. Proposed definition:
+- A Dev **does not see** the pipeline or the CRM: no lead list, no lead records, no Correo, no statistics.
+- Only accesses projects an Admin explicitly adds them to as a member (`project_members`).
+- Inside those projects they create and edit issues and sub-issues, change status, comment and reply, upload attachments, and can be an assignee.
+- Of the lead they only see the minimum: the lead/client name in the project header, no contact data (served by the server with that single field).
+- Lands on "Proyectos" after login.
+- **Migration:** requires extending the `app_role` enum (`ADD VALUE 'Dev'`) and the CHECKs that list roles (e.g. `audit_log.actor_role`, today `Admin/Seller/Viewer`), plus `AppRole` in `src/lib/auth.ts`, `isAppRole` and the user-signup trigger (which today creates `Seller`). Ociel applies it by hand in production.
+- Project audit events carry `lead_id`; a Dev does not read `leads`, so they **do not see** them under the current rule (Q22).
+
 ### Open questions
 
-Original numbering is kept: Q1, Q4 and Q17 are resolved (D1, D2, D4).
-
-18. **Source of the display name:** today `profiles` only has `id`, `role` and `created_at`; there is no name. Do we add `profiles.display_name` (edited by each user or by the Admin when creating the account), and what is shown while empty ("Unnamed user")? Never the email.
+Original numbering is kept: Q1, Q4, Q17 and Q18 are resolved (D1, D2, D4, D5).
 
 2. **UI naming:** "Proyectos" and "Issues" as-is, or Spanish "Incidencias/Tareas"? Show an identifier such as `GDW-12`?
 3. **Internal only?** Will issues ever be shared with the client (portal), or never in v1?
@@ -351,6 +393,11 @@ Original numbering is kept: Q1, Q4 and Q17 are resolved (D1, D2, D4).
 14. **Attachment quota and types:** 50 MB per file (as portal and Correo); any per-issue/project limit, blocked file types, expiry as in the portal (2 weeks) or keep indefinitely? Depends on the Storage quota.
 15. **Comment editing:** time window, visible "edited" mark?
 16. **Default priority:** Medium, or "no priority" as in Linear (not possible with 3 mandatory levels)?
+19. **Dev: can they create projects?** Proposal: no; only Admin (and Seller on their leads) create them, and the Dev gets in by being added.
+20. **Can a Seller add Devs** to projects of their leads, or only the Admin (initial proposal)? If so, other Sellers too?
+21. **Dev and client portal:** does the Dev see whether the project has a portal (`portal_enabled`) and what the client publishes? Proposal: sees nothing of the portal, only issues.
+22. **Dev and issue history:** does the Dev see the change history of issues in their projects? Today those events require being able to read the lead.
+23. **Minimum lead data:** confirm the lead name is the only thing the Dev sees (lead status too?).
 
 ## 14. Proposed small PRs
 
@@ -358,15 +405,16 @@ Original numbering is kept: Q1, Q4 and Q17 are resolved (D1, D2, D4).
 | --- | --- | --- | --- |
 | P0 | **Done (30 Nov 2026):** D1 and D2 resolved (Q1 and Q4) and [`client-portal.es.md`](./client-portal.es.md) updated (docs only). | — | — |
 | P1 | Migration: enums, `projects` (with optional portal columns, D1), RLS and triggers (includes assignee validation, D2); domain `src/lib/domain/project.ts`; RLS tests (Admin/Seller/Viewer). | P0 | Medium (RLS) |
+| P1b | **Dev role and members:** migration extending `app_role` and role CHECKs, `project_members`, `profiles.display_name` (D5); `AppRole`/`isAppRole`/signup trigger; `requireProjectWriter` helper; name editing in Settings; `project.member_*` events; Dev RLS tests (does not read `leads`, only own projects). | P1 | Medium-high (enum and RBAC change; manual migration) |
 | P2 | Projects API + `project.*` audit; permissions with unit tests (Viewer 403). | P1 | Low |
 | P3 | UI: "Proyectos" in the sidebar, list, create, and lead-page block; i18n. | P2 | Low |
-| P4 | Issues migration and API (CRUD, `number`, `position`, `closed_at`), `issue.*` audit. | P2 | Medium |
+| P4 | Issues migration and API (CRUD, `number`, `position`, `closed_at`), `issue.*` audit. | P2, P1b | Medium |
 | P5 | "Issues" board: columns, cards, drag, filters and duplicate picker. | P4 | Medium |
 | P6 | Issue detail: H1, description with emojis, properties, multiple assignees, label. | P4 | Medium |
 | P7 | Sub-issues (`parent_issue_id`, validations, list in detail). | P6 | Low |
 | P8 | Threaded comments (`parent_comment_id`), descending order, edit/delete, `comment.*` audit. | P6 | Low |
 | P9 | Attachments: private bucket, Storage policies, upload and signed URL, `attachment.*`. | P6, P8 | Medium-high (first use of Storage) |
-| P10 | E2E (Admin and Seller), accessibility polish, status-doc updates. | P5–P9 | Low |
+| P10 | E2E (Admin, Seller and Dev), accessibility polish, status-doc updates. | P5–P9 | Low |
 
 Ociel applies migrations by hand in production, as with the other features.
 
