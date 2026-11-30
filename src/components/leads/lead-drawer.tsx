@@ -40,6 +40,7 @@ import { defaultMailbox } from "@/lib/email/mailboxes";
 import { statusColor, useUiStore } from "@/store/ui-store";
 import { useSessionAccess } from "@/components/session-access";
 import type { TeamMember } from "@/app/api/team/route";
+import { resolveResponsibleLabel } from "@/lib/leads/responsible-label";
 import { leadStatusLabel } from "@/lib/i18n/lead-status-label";
 
 function isGenericNetworkError(message: string): boolean {
@@ -131,6 +132,7 @@ function LeadDrawerBody({
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
+  const [teamLoaded, setTeamLoaded] = useState(false);
   const [analyzeEmpty, setAnalyzeEmpty] = useState(false);
   const [apiAnalysis, setApiAnalysis] = useState<unknown>(null);
   const doloresRef = useRef<HTMLElement | null>(null);
@@ -207,12 +209,30 @@ function LeadDrawerBody({
         if (!cancelled && Array.isArray(data.members)) setTeam(data.members);
       })
       .catch(() => {
-        // Sin equipo visible el selector queda en "Sin asignar".
+        // Sin equipo visible el selector usa etiquetas neutras.
+      })
+      .finally(() => {
+        if (!cancelled) setTeamLoaded(true);
       });
     return () => {
       cancelled = true;
     };
   }, [isAdmin]);
+
+  function responsibleFallbackLabel(id: string): string {
+    const label = resolveResponsibleLabel({
+      responsibleId: id,
+      isAdmin,
+      userId,
+      team,
+      teamLoaded,
+    });
+    if (label.kind === "member") return label.text;
+    if (label.kind === "you") return t("responsibleYou");
+    if (label.kind === "other") return t("responsibleOther");
+    if (label.kind === "loading") return t("responsibleLoading");
+    return t("responsibleUnknown");
+  }
 
   async function savePatch(patch: Partial<Lead>) {
     if (!lead || !canWriteLeads) return;
@@ -557,15 +577,22 @@ function LeadDrawerBody({
                       .filter((m) => m.role === "Admin" || m.role === "Seller")
                       .map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.email ?? m.id} ({m.role})
+                          {m.email ?? t("responsibleUnknown")} ({m.role})
                         </option>
                       ))
                   : null}
-                {isAdmin &&
-                lead.responsibleId &&
-                !team.some((m) => m.id === lead.responsibleId) ? (
+                {lead.responsibleId &&
+                !(
+                  isAdmin
+                    ? team.some(
+                        (m) =>
+                          m.id === lead.responsibleId &&
+                          (m.role === "Admin" || m.role === "Seller"),
+                      )
+                    : lead.responsibleId === userId
+                ) ? (
                   <option value={lead.responsibleId}>
-                    {lead.responsibleId}
+                    {responsibleFallbackLabel(lead.responsibleId)}
                   </option>
                 ) : null}
                 {!isAdmin && userId ? (
