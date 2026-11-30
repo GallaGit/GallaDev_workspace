@@ -14,8 +14,11 @@ export function resolveResponsibleLabel(args: {
   userId: string | null;
   team: TeamMember[];
   teamLoaded: boolean;
+  /** Sesión (rol/id) aún sin resolver: no se sabe si es Admin ni quién es. */
+  sessionReady?: boolean;
 }): ResponsibleLabel {
   const { responsibleId, isAdmin, userId, team, teamLoaded } = args;
+  if (args.sessionReady === false) return { kind: "loading" };
   if (userId && responsibleId === userId) return { kind: "you" };
   if (!isAdmin) return { kind: "other" };
   const member = team.find((m) => m.id === responsibleId);

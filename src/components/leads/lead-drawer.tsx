@@ -136,7 +136,8 @@ function LeadDrawerBody({
   const [analyzeEmpty, setAnalyzeEmpty] = useState(false);
   const [apiAnalysis, setApiAnalysis] = useState<unknown>(null);
   const doloresRef = useRef<HTMLElement | null>(null);
-  const { canWriteLeads, canUseCorreo, isAdmin, isVisitor, userId } = useSessionAccess();
+  const { canWriteLeads, canUseCorreo, isAdmin, isVisitor, userId, ready } =
+    useSessionAccess();
   const router = useRouter();
 
   function copy(text: string, label: string) {
@@ -226,6 +227,7 @@ function LeadDrawerBody({
       userId,
       team,
       teamLoaded,
+      sessionReady: ready,
     });
     if (label.kind === "member") return label.text;
     if (label.kind === "you") return t("responsibleYou");
