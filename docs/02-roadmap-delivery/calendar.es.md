@@ -9,7 +9,7 @@
 Hoy GDW no tiene una vista de tiempo: las fechas de seguimiento de los leads viven en la ficha y el trabajo de proyectos (spec [`projects-issues.es.md`](./projects-issues.es.md)) aún no tiene fechas de entrega. Ociel quiere un calendario con tres piezas, las tres pedidas:
 
 1. **Fechas de entrega** de issues y proyectos.
-2. **Citas y llamadas con leads** (eventos propios de GDW, ligados a un lead y opcionalmente a un proyecto).
+2. **Citas y llamadas** (eventos propios de GDW, normalmente con un lead; también reuniones internas sin lead).
 3. **Sincronización con Google Calendar**, por usuario, primero de GDW a Google y más adelante en los dos sentidos.
 
 ### Qué existe hoy
@@ -25,26 +25,26 @@ Hoy GDW no tiene una vista de tiempo: las fechas de seguimiento de los leads viv
 | Secretos | Las claves de IA se guardan solo en servidor (Ajustes). No hay hoy un almacén de tokens OAuth por usuario. |
 | Zona horaria | No hay política definida en el repo. Esta spec la fija (sección 6). |
 
-**Dependencia con Proyectos/Issues.** La spec mergeada de Proyectos/Issues **no incluye** `due_date`: lista «fechas de entrega y SLAs» como fuera de alcance de v1. Para la pieza (1) hay que **añadir `due_date` (tipo `date`) a `issues` y a `projects`** en esa línea de trabajo (migración propia, ver sección 14). Hasta entonces el calendario solo puede mostrar eventos y seguimientos de leads.
+**Dependencia con Proyectos/Issues (decidida, D1).** La spec de Proyectos/Issues no tenía `due_date`; ahora incluye `projects.due_date` e `issues.due_date` (tipo `date`) en sus migraciones P1 y P4 ([`projects-issues.es.md`](./projects-issues.es.md), D7). El Calendario las lee. Hasta que esas PRs estén, el calendario solo muestra eventos y seguimientos de leads.
 
 ## 2. Glosario
 
 | Término | Significado |
 | --- | --- |
-| **Evento** | Fila de `events`: cita, llamada u otra cosa con fecha y hora, ligada a un lead. |
+| **Evento** | Fila de `events`: cita, llamada u otra cosa con fecha y hora. Normalmente ligada a un lead; sin lead es una reunión interna (D2). |
 | **Tipo** | `call`, `meeting`, `other`. |
 | **Elemento de calendario** | Cualquier cosa que el calendario pinta: evento propio, fecha de entrega de issue/proyecto o seguimiento de lead. |
 | **Fecha de entrega** | `due_date` (día completo, sin hora) de un issue o proyecto. |
 | **Seguimiento** | `leads.next_follow_up` (día completo). Solo lectura en el calendario. |
-| **Asistentes** | Usuarios internos invitados a un evento; deben tener acceso al lead (misma idea que los responsables de issue). |
+| **Asistentes** | Usuarios internos invitados a un evento; si el evento tiene lead, deben tener acceso a él (misma idea que los responsables de issue). |
 | **Conexión de Google** | Vínculo OAuth de un usuario con su propio Google Calendar. |
-| **Calendario de GDW en Google** | Calendario secundario «GDW» creado en la cuenta de Google del usuario, donde se escribe. |
+| **Calendario de GDW en Google** | Calendario secundario «GDW» creado en la cuenta de Google del usuario, donde se escribe. Nunca el calendario principal (D3). |
 
 ## 3. Reglas de acceso (RBAC)
 
 Coherentes con el RBAC existente. Se reutiliza la regla de visibilidad de leads.
 
-| Rol | Eventos de leads | Fechas de entrega | Seguimientos | Conexión Google |
+| Rol | Eventos con lead | Fechas de entrega | Seguimientos | Conexión Google |
 | --- | --- | --- | --- | --- |
 | **Admin** | Ve y gestiona todos. | Ve todas. | Ve todos. | Admin gestiona la suya; ve quién tiene conexión (sin tokens). |
 | **Seller** | Solo de **sus** leads (`responsable = auth.uid()`): crea, edita y borra. | Las de proyectos que puede ver. | Los de sus leads. | La suya. |
@@ -52,15 +52,16 @@ Coherentes con el RBAC existente. Se reutiliza la regla de visibilidad de leads.
 | **Dev** (propuesto) | **Nunca** ve citas ni llamadas de leads. | **Solo** las de issues y proyectos donde es miembro. | No. | No en v1. |
 
 - Un evento hereda la visibilidad de su lead: quien no puede leer el lead no ve el evento. El evento no se comparte por proyecto: si tiene `project_id`, un Dev miembro de ese proyecto **sigue sin verlo**.
+- **Eventos sin lead (D2, reunión interna):** los ven solo su **creador**, sus **asistentes** y los **Admins**. No los ven los Viewer (salvo que sean asistentes, que no pueden) ni los Dev. Los puede crear un Admin o un Seller.
 - Un Dev recibe del servidor solo los elementos «fecha de entrega» de sus proyectos, con título y proyecto; sin datos del lead más allá del nombre (D6).
-- Los asistentes se eligen solo entre usuarios con acceso al lead (Admins y el Seller del lead; los Viewer no son asignables como asistentes activos, igual que no son responsables de issues).
+- Los asistentes de un evento **con lead** se eligen solo entre usuarios con acceso a ese lead (Admins y el Seller del lead; los Viewer no son asignables como asistentes activos, igual que no son responsables de issues). En un evento **sin lead** (D2) pueden ser Admins y Sellers; el Dev nunca (D5).
 - Nombres por **nombre visible**, nunca correo (D4/D5 de Proyectos/Issues); «Tú»/«Otra persona» se mantiene en lead y auditoría.
 
 ## 4. Historias de usuario
 
 **Admin:** veo el calendario de todo el equipo, filtro por usuario, tipo y proyecto; creo o muevo cualquier cita; consulto quién tiene Google conectado y puedo forzar una desconexión (revoca el vínculo del usuario).
 
-**Seller:** agendo una llamada o reunión con un lead mío, con hora, enlace o lugar y notas; invito a un Admin; la veo en mi calendario y, si conecté Google, aparece en mi Google Calendar; veo las fechas de entrega de los proyectos de mis leads y mis seguimientos.
+**Seller:** agendo una llamada o reunión con un lead mío, con hora, enlace o lugar y notas; invito a un Admin; también creo una reunión interna sin lead e invito a quien haga falta; la veo en mi calendario y, si conecté Google, aparece en mi calendario «GDW» de Google; veo las fechas de entrega de los proyectos de mis leads y mis seguimientos.
 
 **Viewer:** consulto citas y fechas en solo lectura; no creo ni edito nada.
 
@@ -75,7 +76,7 @@ CREATE TYPE public.event_type AS ENUM ('call','meeting','other');
 
 CREATE TABLE public.events (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  lead_id      uuid NOT NULL REFERENCES public.leads(id) ON DELETE CASCADE,
+  lead_id      uuid NULL REFERENCES public.leads(id) ON DELETE CASCADE, -- NULL = reunión interna (D2)
   project_id   uuid NULL REFERENCES public.projects(id) ON DELETE SET NULL,
   type         public.event_type NOT NULL DEFAULT 'call',
   title        text NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
@@ -89,7 +90,8 @@ CREATE TABLE public.events (
   created_by   uuid NOT NULL REFERENCES auth.users(id),
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
-  CHECK (ends_at >= starts_at)
+  CHECK (ends_at >= starts_at),
+  CHECK (lead_id IS NOT NULL OR project_id IS NULL)   -- sin lead, sin proyecto en v1
 );
 CREATE INDEX ON public.events (lead_id);
 CREATE INDEX ON public.events (starts_at);
@@ -133,7 +135,7 @@ CREATE TABLE public.event_google_links (            -- mapa evento GDW <-> event
 
 Notas:
 
-- **Un evento, un lead.** `lead_id` es obligatorio (requisito: citas con leads); `project_id` es opcional y debe pertenecer al mismo lead (trigger).
+- **Un evento, como mucho un lead (D2).** `lead_id` es opcional: con lead es una cita con ese lead; sin lead es una reunión interna. `project_id` es opcional, solo con lead, y debe pertenecer al mismo lead (trigger). Los eventos sin lead no llevan `lead_id` en la auditoría (ver sección 9).
 - **Elementos derivados** (fechas de entrega y seguimientos) **no se copian** a `events`: se leen de `issues.due_date`, `projects.due_date` y `leads.next_follow_up` y se unen en la respuesta de la API, para no duplicar fuente de verdad.
 - **Hora en UTC, zona en presentación.** `starts_at`/`ends_at` en `timestamptz` (UTC). `timezone` guarda la zona IANA con la que se creó, para reconstruir la hora local y para Google (sección 6).
 - **Sin recurrencia en v1** (sección 11).
@@ -142,9 +144,9 @@ Notas:
 
 RLS activada; `anon` sin acceso. Los tokens y `calendar_connections` solo los toca el servidor.
 
-- **`events` SELECT:** Admin y Viewer todos; Seller solo si el lead es suyo (`EXISTS` sobre `public.leads`, que aplica su RLS); **Dev nunca** (no lee `leads` y no hay política para él).
-- **`events` INSERT/UPDATE/DELETE:** Admin; Seller si el lead es suyo. Viewer y Dev nunca.
-- **`event_attendees`:** hereda del evento; un trigger comprueba que `user_id` sea Admin o el Seller con acceso al lead (nunca Viewer ni Dev).
+- **`events` SELECT:** con lead: Admin y Viewer todos; Seller solo si el lead es suyo (`EXISTS` sobre `public.leads`, que aplica su RLS). **Sin lead (D2):** `created_by = auth.uid()`, o el usuario está en `event_attendees`, o es Admin; nadie más (ni Viewer). **Dev nunca** (no lee `leads` y no tiene política).
+- **`events` INSERT/UPDATE/DELETE:** con lead: Admin; Seller si el lead es suyo. Sin lead: Admin, o el creador si es Seller (los asistentes no editan). Viewer y Dev nunca.
+- **`event_attendees`:** hereda del evento; un trigger comprueba que `user_id` sea Admin o Seller y, si el evento tiene lead, que tenga acceso a ese lead (nunca Viewer ni Dev).
 - **`calendar_connections` y `event_google_links`:** sin acceso `authenticated` por PostgREST; solo `service_role` desde rutas API. La API devuelve al propio usuario `google_email`, estado y fecha de última sincronización; nunca el token.
 - **Fechas de entrega:** la visibilidad es la de `issues`/`projects` (miembros y roles de la spec de Proyectos/Issues).
 - Las escrituras desde la app pasan por rutas API que validan rol y además RLS (defensa en profundidad).
@@ -158,11 +160,11 @@ RLS activada; `anon` sin acceso. Los tokens y `calendar_connections` solo los to
 
 ## 7. Vistas y UX
 
-- Ruta **PROPOSED** `/calendario`, entrada «Calendario» en `app-sidebar.tsx`. El Dev, que no ve el CRM, la ve solo si Ociel confirma su acceso (Q9); en su caso la entrada muestra solo fechas de entrega.
+- Ruta **PROPOSED** `/calendario`, entrada «Calendario» en `app-sidebar.tsx`. El Dev, que no ve el CRM, **también** tiene «Calendario» (D5), pero solo con las fechas de entrega de sus proyectos: ni citas con leads ni reuniones internas.
 - **Vistas:** mes, semana, día y **agenda** (lista cronológica, la más útil en móvil). Semana empieza en lunes. Botón «Hoy».
 - **Elementos y color/icono por origen:** llamada, reunión, otro, entrega de issue, entrega de proyecto, seguimiento de lead. Las fechas de día completo van en la franja superior.
 - **Filtros** (en la URL): tipo (llamada/reunión/otro/entregas/seguimientos), usuario (asistente o creador; Admin y Viewer pueden filtrar por cualquiera, el Seller solo ve lo suyo), proyecto y lead.
-- **Crear:** pulsar un hueco abre el formulario (lead obligatorio con buscador solo de leads accesibles, tipo, inicio/fin, lugar o enlace, notas, asistentes). También desde la ficha del lead («Agendar llamada») y desde un proyecto («Agendar reunión del proyecto»).
+- **Crear:** pulsar un hueco abre el formulario (lead opcional —sin lead es reunión interna— con buscador solo de leads accesibles, tipo, inicio/fin, lugar o enlace, notas, asistentes). También desde la ficha del lead («Agendar llamada») y desde un proyecto («Agendar reunión del proyecto»).
 - **Mover/redimensionar** arrastrando (Admin y Seller con acceso); Viewer sin arrastre; teclado: menú «Editar hora».
 - Clic en una entrega abre el issue o proyecto; en un seguimiento, la ficha del lead (si el rol puede leerla).
 - Detalle del evento: título, tipo, hora en la zona del usuario y en la del evento si difiere, lugar, enlace (abre en pestaña nueva con `rel="noopener noreferrer"`), notas, asistentes por nombre visible, estado de sincronización con Google.
@@ -181,7 +183,7 @@ RLS activada; `anon` sin acceso. Los tokens y `calendar_connections` solo los to
 ### OAuth por usuario
 
 - Cada usuario conecta **su propia** cuenta (flujo OAuth 2.0 con consentimiento y PKCE desde el servidor). Nadie conecta en nombre de otro; ni siquiera un Admin.
-- **Alcances mínimos:** G1 usa solo `https://www.googleapis.com/auth/calendar.app.created` (permite crear y gestionar calendarios creados por la app y sus eventos, sin leer el resto del calendario personal), más `openid email` solo para guardar `google_email`. **G2** necesitaría leer cambios sobre esos mismos eventos, que ese alcance ya cubre; si hiciera falta ver otros calendarios (p. ej. disponibilidad libre/ocupado), se pediría un alcance más amplio y se revisa (Q12). No se pide `calendar` completo.
+- **Alcances mínimos:** G1 usa solo `https://www.googleapis.com/auth/calendar.app.created` (permite crear y gestionar calendarios creados por la app y sus eventos, sin leer el resto del calendario personal), más `openid email` solo para guardar `google_email`. **G2** necesitaría leer cambios sobre esos mismos eventos, que ese alcance ya cubre; si hiciera falta ver otros calendarios (p. ej. disponibilidad libre/ocupado), se pediría un alcance más amplio y se revisa antes. **Decisión D3:** nunca se escribe en el calendario principal; solo en el calendario «GDW» (`calendar.app.created`). No se pide `calendar` completo.
 - `access_type=offline` para obtener refresh token; `prompt=consent` solo la primera vez.
 - La app de Google Cloud (pantalla de consentimiento, verificación si procede) es un requisito externo a tratar antes de G1 (Q13).
 
@@ -204,12 +206,12 @@ RLS activada; `anon` sin acceso. Los tokens y `calendar_connections` solo los to
 - **Identidad:** `event_google_links` mapea `event_id` ↔ `google_event_id`; `last_pushed_hash` evita empujes redundantes; los eventos se crean con una propiedad extendida privada `gdw_event_id` para reconciliar tras fallos.
 - **Idempotencia y reintento:** el empuje es asíncrono (cola/trabajo; mecanismo a elegir, p. ej. Vercel Cron como en otras specs) con reintento exponencial y tope; un fallo de Google **no** bloquea ni revierte el guardado en GDW (mismo criterio fail-open que la auditoría y el envío de correo).
 - **G2, conflictos:** se compara `updated_at` de GDW con `updated` y `etag` de Google. Gana el más reciente por campo de hora/título; si ambos cambiaron desde la última sincronización, **gana GDW** y se registra el conflicto. Borrado en Google ⇒ en GDW el evento se marca «cancelado en Google» y no se borra (Q17). Un Seller no puede mover en Google un evento de un lead que ya no es suyo.
-- **Datos que salen de GDW:** solo título, hora, lugar/enlace y, opcionalmente, notas y nombre del lead. **No** se envían datos de contacto del lead (email, teléfono) ni análisis de IA. Qué campos viajan es una preferencia del usuario en Ajustes, con mínimo por defecto (título y hora) (Q18). Los asistentes **no** se invitan por correo desde Google en v1 (sin `sendUpdates`), para no enviar correos a leads ni a compañeros sin querer.
+- **Datos que salen de GDW (D4):** solo el **nombre del lead**, el **título**, la **hora** y el **enlace de la reunión**. **Nunca** datos de contacto del lead (email, teléfono, gestor), ni notas, ni lugar, ni análisis de IA. En un evento sin lead no sale nombre de lead. El conjunto es fijo: no hay preferencia de usuario para ampliarlo. Los asistentes **no** se invitan por correo desde Google en v1 (sin `sendUpdates`), para no enviar correos a leads ni a compañeros sin querer.
 - Límite de tasa de la API de Google respetado (backoff en 403/429).
 
 ## 9. Eventos de auditoría
 
-Formato `entidad.verbo` (el CHECK de formato de `audit_log` ya lo admite). Escritura solo servidor con `logAudit`. Los eventos de `events` llevan `lead_id`, así que el Seller los ve con la misma regla que el resto; **no se guardan** títulos, notas, ubicaciones ni enlaces en el diff: solo nombres de campo, ids y contadores.
+Formato `entidad.verbo` (el CHECK de formato de `audit_log` ya lo admite). Escritura solo servidor con `logAudit`. Los eventos de `events` con lead llevan `lead_id`, así que el Seller los ve con la misma regla que el resto; los eventos **sin lead** no llevan `lead_id` y los ve en auditoría solo el Admin (el creador y los asistentes no, hasta decidir lo contrario); **no se guardan** títulos, notas, ubicaciones ni enlaces en el diff: solo nombres de campo, ids y contadores.
 
 | Acción | Origen | Diff / `meta` |
 | --- | --- | --- |
@@ -231,7 +233,7 @@ Todas exigen sesión (`requireApiSession`). Escritura de eventos: Admin y Seller
 | Método y ruta | Descripción |
 | --- | --- |
 | `GET /api/calendar?from&to&types&user&project` | Rango de elementos: eventos + entregas + seguimientos, filtrados por rol (el Dev solo recibe entregas de sus proyectos). Paginado por rango, máximo 366 días. |
-| `POST /api/events` | Crea `{ leadId, projectId?, type, title, startsAt, endsAt, allDay?, timezone?, location?, meetingUrl?, notes?, attendees? }`. |
+| `POST /api/events` | Crea `{ leadId?, projectId?, type, title, startsAt, endsAt, allDay?, timezone?, location?, meetingUrl?, notes?, attendees? }`. |
 | `GET/PATCH/DELETE /api/events/:id` | Detalle, edición y borrado. |
 | `PUT /api/events/:id/attendees` | `{ userIds: [...] }`; valida acceso al lead. |
 | `GET /api/events/:id/attendees/assignable` | Asistentes posibles (solo nombre visible). |
@@ -251,38 +253,46 @@ Eventos recurrentes, invitaciones por correo a leads o asistentes, archivos `.ic
 
 ## 12. Criterios de aceptación (v1 sin Google)
 
-1. Un Seller solo ve y crea eventos de sus leads; un Admin todos; un Viewer los lee y no escribe (403, RLS rechaza); un Dev no recibe ningún evento ni seguimiento, solo entregas de sus proyectos.
+1. Un Seller solo ve y crea eventos de sus leads y las reuniones internas que creó o a las que está invitado; un Admin todos; un Viewer lee los eventos con lead y no escribe (403, RLS rechaza); un Dev no recibe ningún evento ni seguimiento, solo entregas de sus proyectos.
 2. `due_date` aparece en issues y proyectos (tras su migración) y en el calendario solo para quien ve ese issue o proyecto.
 3. Las horas se guardan en UTC y se muestran en `Europe/Madrid`; un evento a las 10:00 sigue a las 10:00 tras el cambio de hora.
 4. Mes, semana, día y agenda funcionan con filtros por tipo, usuario y proyecto.
 5. Cada mutación de la sección 9 crea una fila de auditoría con actor correcto y sin texto de títulos o notas.
-6. Los asistentes solo pueden ser usuarios con acceso al lead.
+6. Los asistentes de un evento con lead solo pueden ser usuarios con acceso al lead; un evento sin lead solo lo ven su creador, sus asistentes y los Admins.
 
 Criterios de Google (G1): conectar y desconectar revoca y borra el token; ningún endpoint devuelve tokens; un fallo de Google no impide guardar el evento; no salen datos de contacto del lead.
 
-## 13. Preguntas abiertas para Ociel
+## 13. Decisiones y preguntas abiertas
 
-1. **`due_date` en Proyectos/Issues:** ¿se añade ya en la migración de P1/P4 de esa spec o en una PR aparte antes del calendario? ¿Solo fecha, o también hora para issues?
-2. **Citas sin lead:** ¿puede haber un evento sin lead (reunión interna)? Esta spec exige lead; si no, habría que definir quién lo ve.
+### Decisiones de Ociel (30 Nov 2026)
+
+- **D1. `due_date` va en la migración de Proyectos/Issues.** `projects.due_date` e `issues.due_date` son `date` (día completo) en las migraciones P1 y P4 de [`projects-issues.es.md`](./projects-issues.es.md) (D7 de esa spec). El Calendario solo las lee. Antes Q1.
+- **D2. Eventos sin lead.** Pueden existir reuniones internas: `events.lead_id` es nulo. RLS: **creador + asistentes + Admins**. Sin proyecto en v1. Antes Q2.
+- **D3. Google escribe en un calendario «GDW» separado** (alcance `calendar.app.created`), **nunca en el principal**. Antes Q12.
+- **D4. Datos enviados a Google:** nombre del lead, título, hora y enlace de la reunión; **nunca** datos de contacto ni notas (tampoco el lugar). Antes Q18.
+- **D5. El Dev tiene vista «Calendario»** solo con las fechas de entrega de sus proyectos; sin citas con leads ni reuniones internas. Antes Q9.
+
+La numeración original se conserva: Q1, Q2, Q9, Q12 y Q18 están resueltas.
+
+### Preguntas abiertas
+
 3. **Tipos:** ¿bastan `call`, `meeting`, `other`? ¿Estado (programada, hecha, cancelada, no se presentó) para medir resultados?
 4. **Resultado de la cita:** ¿registrar el resultado en la actividad del lead (`lead_activities`) al marcarla hecha?
 5. **Seguimiento del lead:** ¿`next_follow_up` se muestra solo o se unifica con eventos (crear un evento al fijarlo)?
 6. **Zona horaria por usuario:** ¿suficiente con `Europe/Madrid` fija en v1, o preferencia en Ajustes?
-7. **Asistentes:** ¿solo Admin y el Seller del lead (propuesta), o también Dev miembros del proyecto en eventos con proyecto?
+7. **Asistentes:** ¿solo Admin y el Seller del lead (propuesta) en eventos con lead, o también Dev miembros del proyecto? En reuniones internas sin lead, ¿puede invitarse a un Dev? (hoy no, por D5).
 8. **Viewer:** ¿puede conectar Google solo para recibir las citas, o no?
-9. **Dev:** ¿ve la pestaña «Calendario» solo con entregas de sus proyectos, o prefieres que no tenga calendario en v1?
-10. **Visibilidad por equipo:** ¿un Seller puede ver los eventos de otro Seller o solo los suyos (propuesta)?
+10. **Visibilidad por equipo:** ¿un Seller puede ver los eventos con lead de otro Seller o solo los suyos (propuesta)? Para reuniones sin lead rige D2.
 11. **G2:** ¿importar eventos creados en Google (como «busy» o como citas con lead) o nunca?
-12. **Alcances de Google:** ¿basta `calendar.app.created` (calendario «GDW» separado) o quieres escribir en el calendario principal (requiere `calendar.events`, más permisivo)?
 13. **App de Google Cloud:** ¿quién la crea y mantiene (proyecto, pantalla de consentimiento, verificación)? Dominio y URIs de retorno.
 14. **Clave de cifrado:** ¿variable en Vercel y rotación manual, o un servicio de claves? ¿Quién la custodia?
 15. **Al desconectar:** ¿se borran del calendario de Google los eventos ya creados, o se dejan?
 16. **Pérdida de acceso:** si un Seller deja de ser responsable de un lead, ¿se borra el evento de su Google automáticamente?
 17. **Borrado en Google (G2):** ¿cancelar el evento en GDW, marcarlo «cancelado en Google» o ignorarlo?
-18. **Datos enviados a Google:** ¿solo título y hora, o también nombre del lead, lugar, enlace y notas? ¿Aceptas que el nombre del lead salga de GDW a Google?
 19. **Invitaciones:** ¿enviar la invitación por correo desde Google a los asistentes internos? (Propuesta: no en v1.)
 20. **Retención:** ¿cuánto tiempo se conservan eventos pasados y encaja con la retención de datos personales ya existente (12 meses / 6 años)?
 21. **Zonas de eventos con leads fuera de España:** ¿se guarda la zona del lead?
+22. **Auditoría de reuniones internas:** ¿deben verlas también su creador y asistentes (hoy solo Admin, porque no hay `lead_id`)?
 
 ## 14. Propuesta de PRs pequeñas
 
@@ -290,13 +300,13 @@ Las migraciones las aplica Ociel a mano en producción, como en las demás featu
 
 | PR | Contenido | Depende de | Riesgo |
 | --- | --- | --- | --- |
-| C0 | Resolver Q1, Q2, Q9 y Q10 (solo docs); fijar `due_date` en la spec de Proyectos/Issues. | — | Bajo |
-| C1 | Migración `events` y `event_attendees` con RLS y triggers (asistentes con acceso al lead); dominio `src/lib/domain/event.ts`; tests de RLS (Admin/Seller/Viewer/Dev). **Si hace falta `due_date`, migración aparte antes.** | C0 | Medio (RLS) |
+| C0 | **Hecho (30 Nov 2026):** D1–D5 resueltas (Q1, Q2, Q9, Q12, Q18) y `due_date` fijado en la spec de Proyectos/Issues (D7 de esa spec, sin cambios de código). | — | — |
+| C1 | Migración `events` (con `lead_id` nulo, D2) y `event_attendees` con RLS y triggers (asistentes con acceso al lead; reuniones sin lead: creador, asistentes y Admin); dominio `src/lib/domain/event.ts`; tests de RLS (Admin/Seller/Viewer/Dev). `due_date` ya no es una migración aparte: viene en P1/P4 de Proyectos/Issues (D1). | C0 | Medio (RLS) |
 | C2 | API de eventos + `GET /api/calendar` (eventos + seguimientos) y auditoría `event.*`; helper de acceso con tests unitarios (Viewer y Dev 403). | C1 | Bajo |
 | C3 | UI `/calendario`: mes/semana/día/agenda, filtros, formulario, bloque en la ficha del lead; i18n; zona `Europe/Madrid`. | C2 | Medio (UI de calendario) |
-| C4 | Entregas en el calendario: lectura de `issues.due_date`/`projects.due_date` con visibilidad por rol (incluye Dev miembro). | C3 y `due_date` en Proyectos/Issues | Bajo |
+| C4 | Entregas en el calendario: lectura de `issues.due_date`/`projects.due_date` con visibilidad por rol (incluye Dev miembro). | C3 y P1/P4 de Proyectos/Issues (`due_date`, D1) | Bajo |
 | C5 | Google G1, parte 1: cifrado de tokens, tabla `calendar_connections`, OAuth connect/callback/disconnect, auditoría `calendar.google_*`. Sin sincronizar aún. | C2 | Alto (OAuth y secretos) |
 | C6 | Google G1, parte 2: empuje GDW → Google (calendario «GDW», `event_google_links`, cola con reintento, sin datos de contacto), reglas de fallo y pérdida de acceso. | C5 | Alto |
 | C7 | Ajustes: pantalla «Google Calendar» (estado, campos que viajan, desconectar, sincronizar ahora) y vista Admin de conexiones. | C5 | Bajo |
 | C8 | E2E (Admin, Seller, Viewer, Dev) y pulido de accesibilidad; actualización del estado en los docs. | C3–C7 | Bajo |
-| C9 | **Futuro:** Google G2 (dos sentidos), reglas de conflicto y `calendar.sync_direction_changed`. | C6, decisiones Q11/Q12/Q17 | Alto |
+| C9 | **Futuro:** Google G2 (dos sentidos), reglas de conflicto y `calendar.sync_direction_changed`. | C6, decisiones Q11/Q17 | Alto |
