@@ -341,3 +341,32 @@ Cycles/sprints and milestones, estimates and points, notifications (email, in-ap
 | P10 | E2E (Admin and Seller), accessibility polish, status-doc updates. | P5–P9 | Low |
 
 Ociel applies migrations by hand in production, as with the other features.
+
+## 15. Future ideas (after v1)
+
+Owner ideas, **not v1 and not committed**. Both depend on Projects/Issues v1 being in production (at least P1–P8). No code and no final design.
+
+### 15.1 AI agent inside GDW
+
+- **Goal:** an assistant that works on projects and issues, in the spirit of Linear's agents: triage (suggest priority, label and assignees), summarise an issue or a long thread, and propose sub-issues.
+- **Rough scope:** on-demand actions from the issue detail ("Summarise", "Propose sub-issues", "Suggest priority"). First **suggestions only** that the user accepts; automatic creation only in a later phase. Reuses the AI provider and model already configured in Settings and the `lead.ai_analyzed` pattern.
+- **Security:**
+  - The agent acts with the permissions of the invoking user (same role, same RLS); never with an open service role. A Viewer cannot trigger write actions.
+  - AI keys stay server-side; prompts and responses are not stored in `audit_log` (model, success and counters only, as today).
+  - Issue and comment content is untrusted data: prompt-injection risk; the agent does not follow instructions found in that text and sends no lead personal data beyond what is needed.
+  - New events such as `issue.ai_suggested` / `issue.ai_applied`; the actor is the user, with `meta.agent = true`.
+- **Dependencies on v1:** issues, sub-issues (P7), comments (P8), `issue.*`/`comment.*` audit, write API routes with domain validation.
+- **Open questions:** is the agent its own assignable user ("GDW Agent") or just an action of the user? Which actions may apply without confirmation? Cost and usage limit per user per day? Are attachment contents sent or only text? Should an Admin's agent read projects of other leads?
+
+### 15.2 GDW MCP server
+
+- **Goal:** expose projects and issues to external AI agents (e.g. Cursor or Claude) via the Model Context Protocol.
+- **Rough scope:** read tools (list projects, read issue, read comments) and write tools (create and update issue, change status, create comment). Initial version read-only; writes later. No binary attachments at first.
+- **Security:**
+  - Authentication via a revocable personal token tied to a user (inherited role: Admin, Seller or Viewer), with expiry and read or write scope; no shared keys.
+  - Same RLS and role rules as the web API; a Seller only sees projects of their leads, a Viewer is read-only (403 `forbidden`).
+  - Every write call is logged to `audit_log` with the same actions (`issue.created`, `comment.created`…) plus `meta.via = "mcp"` and the token id; reads at least by counter.
+  - Rate limiting (the existing Upstash one), validation with the domain schemas, and no exposure of user emails or lead data beyond what the role already sees.
+  - Content returned to the external agent may carry malicious instructions (injection); this is documented and scoped to issue text.
+- **Dependencies on v1:** stable issues and comments API (P4, P8), audit, and an API-token model (none exists today: it would have to be added; the ingest routes use a different mechanism).
+- **Open questions:** read-only first? Tokens per user or per integration? Remote (HTTP) server or local only? Is the lead record also exposed? Who can create and revoke tokens (Admin only?)? Retention of read logs?

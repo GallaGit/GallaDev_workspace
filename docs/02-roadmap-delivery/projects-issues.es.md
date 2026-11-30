@@ -342,3 +342,32 @@ Ciclos/sprints y hitos, estimaciones y puntos, notificaciones (correo, in-app, m
 | P10 | E2E (Admin y Seller), pulido de accesibilidad y actualización de docs de estado. | P5–P9 | Bajo |
 
 Las migraciones las aplica Ociel a mano en producción, como en las demás features.
+
+## 15. Ideas futuras (después de v1)
+
+Ideas del dueño, **no son v1 ni están comprometidas**. Ambas dependen de que Proyectos/Issues v1 esté en producción (al menos P1–P8). Sin código ni diseño cerrado.
+
+### 15.1 Agente de IA dentro de GDW
+
+- **Objetivo:** un asistente que trabaja sobre proyectos e issues, al estilo de los agentes de Linear: triaje (sugerir prioridad, etiqueta y responsables), resumen de un issue o de un hilo largo, y propuesta de sub-issues.
+- **Alcance aproximado:** acciones bajo demanda desde el detalle del issue («Resumir», «Proponer sub-issues», «Sugerir prioridad»). Primero **solo sugerencias** que el usuario acepta; creación automática solo en una fase posterior. Reutiliza el proveedor y modelo de IA ya configurados en Ajustes y el patrón de `lead.ai_analyzed`.
+- **Seguridad:**
+  - El agente actúa con los permisos del usuario que lo invoca (mismo rol, misma RLS); nunca con service role abierta. Un Viewer no puede lanzar acciones de escritura.
+  - Las claves de IA siguen solo en servidor; los prompts y respuestas no se guardan en `audit_log` (solo modelo, éxito y contadores, como hoy).
+  - El contenido de issues y comentarios es dato no fiable: riesgo de inyección de prompt; el agente no ejecuta instrucciones que vengan de ese texto, y no envía datos personales del lead más allá de lo necesario.
+  - Eventos nuevos tipo `issue.ai_suggested` / `issue.ai_applied`; el actor es el usuario, con `meta.agent = true`.
+- **Dependencias de v1:** issues, sub-issues (P7), comentarios (P8), auditoría `issue.*`/`comment.*`, rutas de API de escritura con validación de dominio.
+- **Preguntas abiertas:** ¿el agente es un usuario propio («GDW Agent») asignable o solo una acción del usuario? ¿Qué acciones pueden aplicarse sin confirmar? ¿Coste y límite de uso por usuario y por día? ¿Se envía contenido de adjuntos o solo texto? ¿Debe poder leer proyectos de otros leads si el usuario es Admin?
+
+### 15.2 Servidor MCP de GDW
+
+- **Objetivo:** exponer proyectos e issues a agentes de IA externos (por ejemplo Cursor o Claude) mediante el Model Context Protocol.
+- **Alcance aproximado:** herramientas de lectura (listar proyectos, leer issue, leer comentarios) y de escritura (crear y actualizar issue, cambiar estado, crear comentario). Versión inicial solo lectura; escritura después. Sin adjuntos binarios al principio.
+- **Seguridad:**
+  - Autenticación por token personal revocable ligado a un usuario (rol heredado: Admin, Seller o Viewer), con expiración y alcance de lectura o escritura; nada de claves compartidas.
+  - Misma RLS y mismas reglas de rol que la API web; un Seller solo ve proyectos de sus leads, un Viewer es solo lectura (403 `forbidden`).
+  - Toda llamada de escritura se registra en `audit_log` con las mismas acciones (`issue.created`, `comment.created`…) y `meta.via = "mcp"` y el id del token; las lecturas, al menos por contador.
+  - Límite de tasa (el de Upstash ya existente), validación con los esquemas de dominio, y sin exponer correos de usuarios ni datos del lead fuera de lo que ya ve el rol.
+  - El contenido devuelto al agente externo puede contener instrucciones maliciosas (inyección); se documenta y se acota al texto del issue.
+- **Dependencias de v1:** API de issues y comentarios estable (P4, P8), auditoría, y un modelo de tokens de API (hoy no existe: habría que añadirlo; las rutas de ingesta usan otro mecanismo).
+- **Preguntas abiertas:** ¿solo lectura primero? ¿Tokens por usuario o por integración? ¿Servidor remoto (HTTP) o solo local? ¿Se expone también la ficha de leads? ¿Quién puede crear y revocar tokens (¿solo Admin?)? ¿Retención de los registros de lectura?

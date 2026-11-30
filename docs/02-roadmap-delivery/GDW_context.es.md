@@ -77,6 +77,7 @@ cuerpos de correo ni textos de IA).
 
 - **Portal de cliente (traza del proyecto).** Especificado, no implementado, y no entra en M2. Ver [`client-portal.es.md`](./client-portal.es.md). Cuando un lead pasa a `Cliente`, un rol nuevo `client` (hoy `app_role` es solo Admin, Seller y Viewer) vería su proyecto en `/portal`. Decisiones de producto aprobadas por Ociel el 26 Sep 2026.
 - **Proyectos / Issues (tablero de trabajo por lead).** Especificado, no implementado. Ver [`projects-issues.es.md`](./projects-issues.es.md) (EN: [`projects-issues.md`](./projects-issues.md)). Un lead tiene varios proyectos; cada proyecto abre un tablero «Issues» (Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate) con Linear como referencia. Colisiona con la tabla `projects` del portal de cliente (pregunta abierta Q1).
+- **Ideas futuras de Proyectos/Issues (después de v1).** Un agente de IA dentro de GDW (triaje, resúmenes, sub-issues) y un servidor MCP para agentes externos. Solo ideas, sin compromiso: ver la sección 15 de [`projects-issues.es.md`](./projects-issues.es.md).
 - **Gestión de emails en la plataforma GDW** («Correo», `/correo`). **Implementada el 30 Sep 2026 (PR #65).** Es la misma spec que el email de empresa: [`company-email.es.md`](./company-email.es.md) (EN: [`company-email.md`](./company-email.md)). El placeholder anterior (sin spec) queda cerrado por la decisión del 29 Sep 2026.
 
 ## Roadmap por versiones
