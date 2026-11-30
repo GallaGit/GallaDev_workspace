@@ -28,7 +28,7 @@ Requisitos del dueño (Ociel), sin cambios:
 | Tablero | Existe el Kanban de leads (`src/components/kanban/kanban-board.tsx`, arrastre → `PATCH`). Es la referencia de UX para arrastrar columnas. |
 | Equipo | `GET /api/team` (solo Admin) lista usuarios con `auth.admin.listUsers()`. Seller y Viewer ven «Tú» u «Otra persona» en auditoría. |
 
-> **Colisión con el portal de cliente (importante).** [`client-portal.es.md`](./client-portal.es.md) ya propone una tabla `projects` con `lead_id` **único** (un proyecto por lead, para la traza que ve el cliente). Los requisitos de esta spec exigen 1:N, así que ambas propuestas no pueden coexistir tal cual. Ver pregunta abierta Q1. Esta spec usa `projects` como pidió Ociel; el portal tendría que reconciliarse (p. ej. apuntar a uno de estos proyectos).
+> **Portal de cliente (decidido 30 Nov 2026).** Una sola tabla `projects`, 1:N, es la fuente de verdad. [`client-portal.es.md`](./client-portal.es.md) ya no usa `projects.lead_id` único: el portal referencia un proyecto concreto (`portal_enabled`). Ver D1.
 
 ## 2. Glosario
 
@@ -41,7 +41,7 @@ Requisitos del dueño (Ociel), sin cambios:
 | **Estado** | Columna del tablero. Siete valores fijos (sección 6). |
 | **Categoría de estado** | Agrupación semántica: abierto, en curso, cerrado (sección 6). |
 | **Prioridad** | `high`, `medium`, `low`. Siempre una. |
-| **Responsable** | Usuario interno asignado. Un issue admite varios. |
+| **Responsable** | Usuario con acceso al proyecto (Admin o el Seller del lead) asignado al issue. Un issue admite varios. Los Viewer no son asignables. |
 | **Etiqueta** | Texto libre corto, una por issue en v1. |
 | **Duplicate** | Estado cerrado con enlace `duplicate_of` al issue original. |
 | **Hilo** | Comentario raíz más sus respuestas (`parent_comment_id`). |
@@ -68,14 +68,14 @@ Coherentes con el RBAC existente. «Ver» un proyecto = poder ver su lead.
 **Admin**
 - Veo todos los proyectos de todos los leads y creo proyectos en cualquier lead.
 - Creo, edito, muevo y borro (archivo) issues, sub-issues y comentarios de cualquiera.
-- Asigno a cualquier usuario interno (Admin o Seller; ¿Viewer? ver Q4).
+- Asigno issues a quien tiene acceso al proyecto: Admins y el Seller responsable de su lead (D2). Los Viewer no son asignables.
 - Borro físicamente un proyecto o un comentario de otro usuario (moderación).
 - Consulto la auditoría de proyecto en Ajustes → Historial de cambios.
 
 **Seller**
 - Veo solo los proyectos de leads que puedo ver (`leads.responsable = auth.uid()`).
 - Creo proyectos en mis leads; creo y edito issues, sub-issues y comentarios en ellos.
-- Cambio estado y prioridad, arrastro entre columnas, me asigno y asigno a otros usuarios internos que también vean ese lead (ver Q4).
+- Cambio estado y prioridad, arrastro entre columnas, me asigno y asigno solo a usuarios con acceso a ese proyecto (D2). Hoy, con un único `responsable` por lead, eso es yo mismo y los Admins.
 - Edito/borro solo mis propios comentarios.
 - No veo proyectos de leads ajenos ni sus eventos de auditoría.
 
@@ -190,7 +190,7 @@ Todas las tablas con RLS activada; `anon` sin acceso.
 - **`projects` INSERT/UPDATE:** Admin, y Seller con acceso al lead. Viewer nunca. DELETE solo Admin; la app archiva (`archived`).
 - **`issues`, `issue_assignees`, `issue_labels` (lectura/escritura), `issue_comments`, `issue_attachments`:** heredan por `EXISTS` sobre `projects` visible. Escritura: Admin y Seller con acceso al proyecto. Viewer solo SELECT.
 - **`issue_comments` UPDATE/DELETE:** autor (Seller) o Admin.
-- **`issue_assignees`:** un trigger comprueba que `user_id` sea un usuario con perfil y rol Admin/Seller (y, para un Seller, que pueda ver el lead; ver Q4).
+- **`issue_assignees`:** un trigger comprueba que `user_id` sea Admin o Seller **con acceso al proyecto** (misma regla que `canWriteLead`: Admin, o Seller con `leads.responsable = user_id`). Rechaza Viewer y Sellers sin acceso, y lo hace la base de datos, no solo la UI (D2).
 - **Storage:** bucket privado; políticas de `storage.objects` análogas (lectura por `EXISTS` sobre `issue_attachments` visible; subida solo por servidor con service role o política equivalente). Sin acceso `anon`.
 - **Escrituras desde la app** pasan por rutas API que validan rol (`requireLeadWriter`-style) y además RLS; defensa en profundidad.
 - Si un lead se reasigna y el Seller pierde acceso, pierde también sus proyectos (consecuencia directa de heredar RLS).
@@ -287,7 +287,7 @@ Todas exigen sesión (`requireApiSession`). Escritura: `requireLeadWriter` (Admi
 | `POST /api/issues/:id/attachments` | Prepara subida (URL firmada de subida) y registra metadatos. |
 | `GET /api/attachments/:id/url` | URL firmada de descarga de vida corta. |
 | `GET /api/issues/labels` | Sugerencias de etiqueta (autocompletar). |
-| `GET /api/projects/:id/assignable` | Usuarios asignables (sin exponer correos a Seller/Viewer; solo nombre visible o «Tú»/«Otra persona» según la política de auditoría, Q4). |
+| `GET /api/projects/:id/assignable` | Usuarios asignables: solo Admins y el Seller responsable del lead (D2). Sin exponer correos a Seller/Viewer; nombre visible o «Tú»/«Otra persona» según la política de auditoría (Q17). |
 
 Errores con el formato `{ error, code }` existente. Validación con los esquemas de dominio de `src/lib/domain/` (convención del repo).
 
@@ -306,12 +306,31 @@ Errores con el formato `{ error, code }` existente. Validación con los esquemas
 
 Ciclos/sprints y hitos, estimaciones y puntos, notificaciones (correo, in-app, menciones `@`), suscripciones/seguimiento de issues, reacciones y «resolver hilo» en comentarios, vistas guardadas y filtros guardados, estados/flujos configurables, etiquetas múltiples y grupos de etiquetas, plantillas de issue, relaciones entre issues además de padre/duplicado (bloquea/relacionado), fechas de entrega y SLAs, importación/exportación (CSV, Linear), integraciones (GitHub, Slack), búsqueda de texto completo global, edición colaborativa en tiempo real, automatizaciones (autocierre, autoarchivo), acceso de clientes (eso es el portal), vista Lista/Timeline (solo tablero).
 
-## 13. Preguntas abiertas para Ociel
+## 13. Decisiones y preguntas abiertas
 
-1. **Colisión con el portal de cliente.** El portal ya propone `projects.lead_id` único (1 proyecto por lead). Aquí es 1:N. ¿Estos proyectos sustituyen a los del portal (el portal apunta a uno marcado, p. ej. `projects.client_visible`), o se renombra una de las dos tablas (p. ej. `work_projects`)? *Recomendación:* una sola tabla `projects` 1:N y el portal referencia un proyecto concreto.
+### Decisiones de Ociel (30 Nov 2026)
+
+**D1. Una sola tabla `projects`, 1:N (antes Q1).** El modelo nuevo gana: un lead/cliente puede tener muchos proyectos, es lo normal. No hay `UNIQUE (lead_id)`. El portal de cliente referencia un proyecto concreto en vez de «el proyecto del lead»: [`client-portal.es.md`](./client-portal.es.md) queda actualizado (`projects.portal_enabled`, `public_ref` solo para proyectos con portal).
+
+**D2. Responsables: solo quien ya ve el proyecto (antes Q4).** Un responsable de issue tiene que poder ver el proyecto, es decir, ver su lead. Un Seller solo puede asignar issues de un proyecto a usuarios con acceso a ese proyecto. Los Viewer no son asignables (solo lectura). Si un lead llegara a tener varios Sellers, la misma regla vale.
+
+Cómo funciona hoy la visibilidad de leads (verificado en el código y las migraciones `20260922000000_roles_rls.sql` y `20261002180000_least_privilege_signup_and_lead_rls.sql`, `src/lib/leads/lead-access.ts`, `src/lib/leads/enforce-lead-write.ts`):
+
+- Cada lead tiene **un único** `leads.responsable` (`uuid` nulo, FK a `auth.users`). No existe una tabla de miembros ni varios responsables por lead.
+- **Admin:** lee y escribe todos los leads, incluida la cola sin responsable (`responsable IS NULL`).
+- **Seller:** lee y escribe solo leads con `responsable = auth.uid()`. No ve la cola sin responsable.
+- **Viewer:** lee toda la cartera (también la cola sin responsable); no escribe.
+- **Reasignación:** un Admin puede dejar el lead sin responsable o pasarlo a otra persona. Un Seller solo puede dejarlo asignado a sí mismo: no lo devuelve a la cola ni lo cede (`assignmentAllowed`, `enforce-lead-write.ts`).
+- Las tablas hijas (`lead_activities`, `audit_log` con `lead_id`) heredan esa visibilidad por `EXISTS` sobre `leads`.
+
+Consecuencia para el conjunto asignable de un proyecto, **hoy**: todos los Admin, más el Seller que es `responsable` del lead. Si el lead no tiene responsable: solo Admins. Un Seller no puede asignar a otro Seller (no ve el lead) ni a un Viewer. Si cambia el `responsable` del lead, las asignaciones de issues de quien pierde acceso quedan huérfanas; el comportamiento (quitarlas automáticamente y auditarlo con `issue.assignees_changed`) se fija en la PR de P1/P4. La regla se impone en base de datos (trigger en `issue_assignees`) y en la API, no solo en la UI.
+
+### Preguntas abiertas
+
+La numeración original se conserva: Q1 y Q4 están resueltas (D1, D2).
+
 2. **Nombre en la interfaz:** «Proyectos» e «Issues» tal cual, ¿o «Incidencias/Tareas» en español? ¿Se muestra un identificador tipo `GDW-12`?
 3. **¿Los issues son solo internos?** ¿Algún día se compartirán con el cliente (portal) o nunca en v1?
-4. **¿Quién es asignable?** ¿Solo Admin y Seller? ¿Un Seller puede asignar a otro Seller que no ve ese lead (rompería RLS), o solo a usuarios que ya ven el lead? ¿Los Viewer, que no escriben, pueden ser responsables? ¿Cómo se muestran los nombres a Seller/Viewer (hoy solo «Tú»/«Otra persona»)?
 5. **Etiqueta:** ¿catálogo de sugerencias (`issue_labels`) o texto completamente libre sin tabla? ¿Obligatoria u opcional? (Se propone opcional, una sola, 40 caracteres.)
 6. **Sub-issues:** ¿profundidad 2 o ilimitada? ¿Un sub-issue puede tener estado distinto al padre y cerrarse el padre con hijos abiertos (se propone confirmar)?
 7. **Numeración:** ¿`number` por proyecto o global? ¿Prefijo visible?
@@ -324,13 +343,14 @@ Ciclos/sprints y hitos, estimaciones y puntos, notificaciones (correo, in-app, m
 14. **Cuota y tipos de adjunto:** tope de 50 MB por fichero (como portal y Correo); ¿límite por issue/proyecto, lista de tipos prohibidos, caducidad como en el portal (2 semanas) o conservar sin límite? Depende de la cuota de Storage.
 15. **Edición de comentarios:** ¿ventana de tiempo, «editado» visible?
 16. **Prioridad por defecto:** ¿Media, o «sin prioridad» como en Linear (no es posible con 3 niveles obligatorios)?
+17. **Visibilidad de nombres:** hoy Seller y Viewer solo ven «Tú»/«Otra persona» en auditoría. ¿Los responsables de un issue se muestran con nombre real a todos los roles con acceso al proyecto?
 
 ## 14. Propuesta de PRs pequeñas
 
 | PR | Contenido | Depende de | Riesgo |
 | --- | --- | --- | --- |
-| P0 | Resolver Q1 y Q4 y actualizar [`client-portal.es.md`](./client-portal.es.md) si procede (solo docs). | — | Bajo |
-| P1 | Migración: enums, `projects`, RLS y triggers; dominio `src/lib/domain/project.ts`; tests de RLS (Admin/Seller/Viewer). | P0 | Medio (RLS) |
+| P0 | **Hecho (30 Nov 2026):** D1 y D2 resueltas (Q1 y Q4) y [`client-portal.es.md`](./client-portal.es.md) actualizado (solo docs). | — | — |
+| P1 | Migración: enums, `projects` (con columnas de portal opcionales, D1), RLS y triggers (incluye la validación de responsables, D2); dominio `src/lib/domain/project.ts`; tests de RLS (Admin/Seller/Viewer). | P0 | Medio (RLS) |
 | P2 | API de proyectos + auditoría `project.*`; permisos con tests unitarios (Viewer 403). | P1 | Bajo |
 | P3 | UI: «Proyectos» en el sidebar, lista, alta y bloque en la ficha del lead; i18n. | P2 | Bajo |
 | P4 | Migración y API de issues (CRUD, `number`, `position`, `closed_at`), auditoría `issue.*`. | P2 | Medio |

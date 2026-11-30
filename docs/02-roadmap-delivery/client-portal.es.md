@@ -1,6 +1,7 @@
 # Portal De Cliente (Traza Del Proyecto) — Requisito Futuro
 
 > **Estado:** propuesto, no implementado · decisiones de producto aprobadas por Ociel el 26 Sep 2026 · **Actualizado:** 2026-09-26
+> **Actualización 30 Nov 2026:** la tabla `projects` es ahora única y **1:N** con el lead, definida por [`projects-issues.es.md`](./projects-issues.es.md) (decisión D1). El portal referencia un proyecto concreto (`projects.portal_enabled`) y ya no impone `projects.lead_id` único. Donde esta spec diga «el proyecto del lead», léase «el proyecto con portal del lead».
 > **No entra en M2.** No presentar como comportamiento actual: no hay rol `client`, ni tablas de proyecto, ni ruta `/portal`, ni invitación por correo.
 
 ## 1. Contexto y objetivo
@@ -37,12 +38,12 @@ Aprobadas por Ociel el 26 Sep 2026. Las cuatro decisiones de abajo enmarcan el d
 
 1. **Sin contraseña en claro.** El correo lleva un enlace de invitación de un solo uso que caduca (objetivo: 48 horas). Lo acuña Supabase Auth con `generateLink` tipo `invite` y lo entrega Resend (respuesta 8). El cliente elige su contraseña. El email acordado es la identidad de login. `client_id` es una referencia visible (`projects.public_ref`), no un secreto y no sirve para entrar. Hay reenvío. La revocación es solo Admin. El restablecimiento de contraseña lo pueden enviar Admin y Seller.
 2. **El disparador es una confirmación, no el cambio de estado a solas.** Cuando un usuario interno pasa un lead a `Cliente`, GDW pide los emails de acceso (hasta tres; al menos uno) y solo entonces crea el proyecto y envía una invitación por cada email confirmado. Ese paso queda registrado: quién confirmó y cuándo. Un `PATCH` de estado no envía correo por su cuenta. `leads.email` no se precarga: suele ser un buzón genérico (`info@`) que en la reunión ya no vale. Solo se precarga `email_manager` en el primer campo, si existe (decisión B).
-3. **Aislamiento en Postgres.** En v1 cada lead tiene un proyecto. Hasta tres cuentas de la empresa lo ven, con los mismos derechos de solo lectura, vía `project_members` (decisión A). Lo impone RLS, no solo la UI. El cliente no entra en rutas ni APIs del CRM: `src/proxy.ts` más `requireApiRole`, con 403. Los ficheros viven en un bucket privado y se sirven con URL firmada de vida corta. Cada actualización tiene visibilidad: publicada al cliente, o nota interna. La nota interna no sale en ninguna lectura del rol `client`. El portal es de solo lectura: el cliente no comenta ni aprueba (respuesta 3).
+3. **Aislamiento en Postgres.** Un lead puede tener varios proyectos ([`projects-issues.es.md`](./projects-issues.es.md)); en v1 solo uno de ellos tiene portal (`portal_enabled`). Hasta tres cuentas de la empresa lo ven, con los mismos derechos de solo lectura, vía `project_members` (decisión A). Lo impone RLS, no solo la UI. El cliente no entra en rutas ni APIs del CRM: `src/proxy.ts` más `requireApiRole`, con 403. Los ficheros viven en un bucket privado y se sirven con URL firmada de vida corta. Cada actualización tiene visibilidad: publicada al cliente, o nota interna. La nota interna no sale en ninguna lectura del rol `client`. El portal es de solo lectura: el cliente no comenta ni aprueba (respuesta 3).
 4. **Área propia.** Ruta **PROPOSED** `/portal` con layout mínimo, sin el sidebar de `app-sidebar.tsx`. Tras el login, el rol `client` cae ahí. Admin, Seller y Viewer no ven esa área. Un Admin puede abrir una vista previa «ver como cliente», en solo lectura y con un aviso visible, sin suplantar la sesión del cliente.
 
 ### Respuestas de Ociel 26 Sep 2026
 
-1. **Un proyecto por lead.** `projects.lead_id` es único. Un segundo proyecto para el mismo lead no se crea.
+1. **Un proyecto con portal por lead.** *Actualizada el 30 Nov 2026:* antes `projects.lead_id` era único. Ahora un lead puede tener muchos proyectos (tabla única, [`projects-issues.es.md`](./projects-issues.es.md)); el portal referencia un proyecto concreto, y en v1 un índice único parcial permite un solo proyecto con `portal_enabled` por lead. Un segundo proyecto con portal para el mismo lead queda para más adelante.
 2. **Una cuenta por cliente.** Sustituida el mismo día por la decisión A: hasta tres cuentas por proyecto.
 3. **Portal en solo lectura.** Sin comentarios ni aprobaciones del cliente en v1. Las notas las escribe el equipo.
 4. **Sin correo por cada actualización.** En su lugar, un informe semanal en PDF, por Resend, con preferencia de alta y de baja. Lo detalla la sección 10. El slice es S5.
@@ -91,7 +92,7 @@ Quién puede pulsar «pasar a cliente»: quien ya puede escribir ese lead (`requ
 
 ## 4. Flujo de punta a punta
 
-Estados del lead que importan: el pipeline canónico ya incluye `Cliente`. La conversión es el primer salto a ese estado. Un lead que ya está en `Cliente` (datos anteriores a esta función) puede recibir proyecto e invitación por el mismo paso, sin crear un segundo proyecto si ya hay uno para ese `lead_id`.
+Estados del lead que importan: el pipeline canónico ya incluye `Cliente`. La conversión es el primer salto a ese estado. Un lead que ya está en `Cliente` (datos anteriores a esta función) puede recibir proyecto e invitación por el mismo paso, sin crear un segundo proyecto con portal si el lead ya tiene uno (`portal_enabled`). Si el lead ya tiene proyectos sin portal, el modal permite activar el portal en uno existente o crear uno nuevo.
 
 ```mermaid
 sequenceDiagram
@@ -124,7 +125,7 @@ Pasos:
 1. En el drawer o en el Kanban, elegir `Cliente` abre la confirmación. No llama a `savePatch` ni a `patchStatus` todavía.
 2. El modal tiene tres campos. Al menos el primero es obligatorio; el segundo y el tercero pueden quedar vacíos. `leads.email`, `email_manager` y `email_commercial` se ven al lado como referencia. Solo el primer campo sale relleno, y únicamente con `email_manager` si existe. `leads.email` no se copia solo.
 3. Al confirmar, el servidor (sesión de `requireApiSession`, nunca un actor enviado por el cliente) ejecuta `POST /api/leads/:id/convert-to-client` con `{ emails }` (de uno a tres). Cada dirección confirmada es una invitación. No se envía a un correo del lead que no esté en esos campos.
-4. En una transacción: `leads.status = 'Cliente'`, alta de `projects` si no existe para ese `lead_id`, y una fila `client_invitations` en `pending` por email, con `invited_by` y `confirmed_at = now()`. Se guarda el estado anterior por si hay que compensar.
+4. En una transacción: `leads.status = 'Cliente'`, alta de `projects` con `portal_enabled = true` (o activación del portal en un proyecto existente del lead que aún no lo tenga), y una fila `client_invitations` en `pending` por email, con `invited_by` y `confirmed_at = now()`. Se guarda el estado anterior por si hay que compensar.
 5. Por cada email confirmado, el servidor acuña un enlace y envía un correo. Si Auth no llega a crear ninguno de los usuarios, se revierte el estado del lead y se elimina el proyecto vacío. Si un usuario ya se creó y Resend falla en ese envío, el lead permanece en `Cliente`, esa invitación queda `send_failed` y la UI pide reenviar solo esa. La respuesta de éxito de una cuenta solo sale cuando su correo fue aceptado.
 6. El cliente abre el enlace, fija la contraseña y entra por `/login`. `src/proxy.ts` ve el rol `client` y lo lleva a `/portal`, aunque `from` apunte a `/leads`.
 7. A partir de ahí el cliente ve la traza publicada, en solo lectura. El Seller del lead o un Admin sube material y decide qué se publica. El cliente no comenta ni aprueba.
@@ -144,7 +145,7 @@ Todo este apartado es **PROPOSED**. No hay migración en el repo. Nombres nuevos
 
 `client_id` de cara al cliente es `projects.public_ref`: único, legible, mostrado en el portal y en el correo. Formato propuesto: `GDW-` más 8 caracteres (alfabeto sin ambiguos). No es el `uuid` de Auth ni una contraseña.
 
-Un lead tiene un proyecto (`UNIQUE (lead_id)`). Hasta tres cuentas lo ven. Cada usuario Auth está como mucho en un proyecto (`UNIQUE (user_id)` en `project_members`), así borrar esa cuenta no arrastra otro lead. Más de tres cuentas con acceso, o varios proyectos por lead, quedan fuera de v1.
+Un lead puede tener varios proyectos; solo uno con portal en v1 (índice único parcial sobre `lead_id` donde `portal_enabled`). Hasta tres cuentas lo ven. Cada usuario Auth está como mucho en un proyecto (`UNIQUE (user_id)` en `project_members`), así borrar esa cuenta no arrastra otro lead. Más de tres cuentas con acceso, o varios proyectos con portal por lead, quedan fuera de v1 (varios proyectos por lead sin portal sí existen, ver `projects-issues.es.md`).
 
 ```sql
 -- PROPOSED — boceto, no es una migración. No aplicar tal cual.
@@ -153,9 +154,10 @@ ALTER TYPE public.app_role ADD VALUE IF NOT EXISTS 'client';
 
 CREATE TABLE public.projects (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  public_ref text NOT NULL UNIQUE,
-  lead_id uuid NOT NULL UNIQUE REFERENCES public.leads(id) ON DELETE CASCADE,
-  title text NOT NULL,
+  public_ref text NULL UNIQUE,            -- solo si portal_enabled
+  lead_id uuid NOT NULL REFERENCES public.leads(id) ON DELETE CASCADE, -- 1:N, sin UNIQUE
+  portal_enabled boolean NOT NULL DEFAULT false,
+  name text NOT NULL,                      -- 'title' en el boceto anterior; unificado con projects-issues
   status text NOT NULL DEFAULT 'active', -- active | closed
   closed_at timestamptz NULL,
   closed_by uuid NULL REFERENCES public.profiles(id),
@@ -166,6 +168,9 @@ CREATE TABLE public.projects (
 
 -- Hasta 3 cuentas con acceso (revoked_at nulo). El tope lo repite un trigger.
 -- weekly_report_enabled es la preferencia de esa cuenta, apagada por defecto.
+-- Un solo proyecto con portal por lead en v1.
+-- CREATE UNIQUE INDEX projects_one_portal_per_lead ON public.projects (lead_id) WHERE portal_enabled;
+
 CREATE TABLE public.project_members (
   project_id uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
   user_id uuid NOT NULL UNIQUE REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -314,7 +319,7 @@ Bucket **PROPOSED** `project-files`, privado, uno solo en v1. Ruta de objeto: `{
 
 `project_members.weekly_report_enabled` nace en `false` en cada cuenta. Esa persona lo cambia en el portal; Admin y el Seller del lead también, cuenta por cuenta. No hay correo semanal a quien lo tenga apagado, ni a una cuenta revocada.
 
-`projects.title` sale de `leads.company_name` en el alta y se puede editar después. La fila de `project_members` se crea cuando esa persona acepta la invitación. Hasta entonces la plaza la ocupa la fila de `client_invitations` (una por email). La API rechaza una cuarta invitación no revocada con el mismo tope que el trigger. Revocar libera la plaza. Un reenvío actualiza la invitación de ese email y no abre una cuarta fila.
+`projects.name` sale de `leads.company_name` en el alta del proyecto con portal y se puede editar después. La fila de `project_members` se crea cuando esa persona acepta la invitación. Hasta entonces la plaza la ocupa la fila de `client_invitations` (una por email). La API rechaza una cuarta invitación no revocada con el mismo tope que el trigger. Revocar libera la plaza. Un reenvío actualiza la invitación de ese email y no abre una cuarta fila.
 
 El contacto que ve el cliente sale de columnas ya existentes del lead (`company_name`, `email` acordado, `phone`, `manager`) más el nombre de quien lleva el lead (`responsable` → usuario de Auth). No se copia el análisis IA, el score, las notas del CRM ni `email_body`.
 
@@ -362,7 +367,7 @@ CREATE POLICY "staff_projects_select"
       AND EXISTS (
         SELECT 1 FROM public.leads l
         WHERE l.id = projects.lead_id
-          AND (l.responsable IS NULL OR l.responsable = auth.uid())
+          AND l.responsable = auth.uid()
       )
     )
   );
@@ -422,7 +427,7 @@ La interfaz de producto sigue en español, como el resto del workspace.
 
 Layout mínimo, fuera de `AppShell`. Hay que bifurcar `src/app/layout.tsx`, que hoy monta el sidebar en todas las rutas.
 
-- Cabecera: nombre del proyecto (`projects.title`) y referencia `public_ref`. Cada cuenta ve ese proyecto. Si el Admin cerró el proyecto o revocó esa cuenta, esta pantalla no se resuelve.
+- Cabecera: nombre del proyecto (`projects.name`) y referencia `public_ref`. Cada cuenta ve ese proyecto. Si el Admin cerró el proyecto o revocó esa cuenta, esta pantalla no se resuelve.
 - Progreso por fases: nombre, estado (`pending`, `in_progress`, `done`) y `progress_pct`. Barra con la media.
 - Timeline de `project_updates` con `visibility = client`, de más reciente a más antigua: hito, comentario del equipo, foto o documento, autor visible (nombre del equipo, no el email interno si no hace falta) y fecha. Sin caja para responder ni para aprobar.
 - Galería y documentos: miniaturas, botón de descarga (URL firmada) y la fecha «disponible hasta {available_until}». Tras `purged_at`, el hueco sigue en la timeline con el texto de que el fichero ya no está. Un fichero de una nota interna no aparece.
@@ -526,7 +531,7 @@ Comprobables cuando exista implementación. Hoy ninguno se cumple, y no debe dar
 2. `isAppRole('client')` es verdadero. Un `client` que llama a `GET /api/leads`, `PATCH /api/leads/:id`, `GET /api/team` o `GET /api/settings` recibe 403 `forbidden`. Un visitante sobre `/portal` es redirigido a `/leads`.
 3. Tras login, `client` acaba en `/portal`. Admin, Seller y Viewer que piden `/portal` acaban en `/`. La vista previa de Admin muestra solo filas `visibility = client` y un banner.
 4. Arrastrar a `Cliente` o elegirlo en el drawer abre la confirmación y no envía `PATCH` todavía. `PATCH` directo a `Cliente` desde otro estado responde 409 `client_conversion_required`.
-5. Confirmar con uno, dos o tres emails deja el lead en `Cliente`, un solo `projects` para ese `lead_id`, y una invitación por email confirmado, con `invited_by` y `confirmed_at`. Cada correo de Resend no contiene contraseña. El enlace lo acuña `generateLink` tipo `invite`, caduca (ajuste de 48 horas) y no se reutiliza. `leads.email` no sale en ningún mensaje si no se escribió en un campo. Cero emails no convierte. Una cuarta cuenta, o una cuarta invitación vigente, responde error y el trigger `project_member_limit` también la rechaza.
+5. Confirmar con uno, dos o tres emails deja el lead en `Cliente`, un solo proyecto con portal (`portal_enabled`) para ese `lead_id`, y una invitación por email confirmado, con `invited_by` y `confirmed_at`. Cada correo de Resend no contiene contraseña. El enlace lo acuña `generateLink` tipo `invite`, caduca (ajuste de 48 horas) y no se reutiliza. `leads.email` no sale en ningún mensaje si no se escribió en un campo. Cero emails no convierte. Una cuarta cuenta, o una cuarta invitación vigente, responde error y el trigger `project_member_limit` también la rechaza.
 6. Si Resend rechaza uno de los envíos, la respuesta no da por enviado ese email y esa invitación queda `send_failed`. Las otras pueden haber salido. Reenviar genera otro enlace solo para esa cuenta.
 7. Revocar es solo Admin, de una cuenta o de todas. La cuenta revocada deja `revoked_by` / `revoked_at` y ya no lee el proyecto; las no revocadas siguen. Un Seller que revoca recibe 403. El restablecimiento, Admin o Seller, es por cuenta y envía un enlace de recuperación sin contraseña en claro.
 8. Con RLS, una cuenta ve el proyecto solo si su fila en `project_members` tiene `revoked_at` nulo. No lee el proyecto de otra empresa ni las filas `internal`. No inserta comentarios. No lista las otras cuentas. Un Seller no lee el proyecto de un lead con `responsable` de otra persona.
