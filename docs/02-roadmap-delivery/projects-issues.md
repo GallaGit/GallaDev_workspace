@@ -109,6 +109,7 @@ CREATE TABLE public.projects (
   lead_id     uuid NOT NULL REFERENCES public.leads(id) ON DELETE RESTRICT, -- 1:N, no UNIQUE
   name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
   description text,
+  due_date    date NULL,                           -- due date (all-day); read by the Calendar
   archived    boolean NOT NULL DEFAULT false,
   created_by  uuid NOT NULL REFERENCES auth.users(id),
   created_at  timestamptz NOT NULL DEFAULT now(),
@@ -131,6 +132,7 @@ CREATE TABLE public.issues (
   created_by      uuid NOT NULL REFERENCES auth.users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
+  due_date        date NULL,                       -- due date (all-day); read by the Calendar
   closed_at       timestamptz NULL,                -- set on entering done/canceled/duplicate
   UNIQUE (project_id, number),
   CHECK (parent_issue_id IS NULL OR parent_issue_id <> id),
@@ -266,7 +268,7 @@ Rules:
 - Opens as a side panel/modal with its own URL (`/proyectos/[id]/issues/[n]`).
 - **Title as H1** (a single `<h1>` per view), inline-editable for those who can write.
 - **Description:** Markdown editor with **emojis** (picker and direct Unicode) and **attachments** via drag/paste; inline images, other files as a downloadable list. 50 MB per file cap.
-- Properties in a sidebar: status, priority (high/medium/low), assignees (multi-select), label (free text with suggestions), project/lead (link to the lead page), dates, `duplicate_of` when applicable.
+- Properties in a sidebar: status, priority (high/medium/low), assignees (multi-select), label (free text with suggestions), **due date** (optional, date picker), project/lead (link to the lead page), dates, `duplicate_of` when applicable.
 - **Sub-issues:** list under the description with status, assignees and "+ Add sub-issue"; each opens its own detail and shows its parent in the header.
 - **Comments below the issue, newest first.** A new-comment box above the list; each comment has "Reply" and replies appear indented under their root. Edit/delete own; Admin moderates. Deleted comments with replies leave "Comment deleted".
 - Issue **history** (status, priority, assignee changes) from `audit_log`, like the lead's "History" section.
@@ -337,7 +339,7 @@ Errors use the existing `{ error, code }` shape. Validation with the domain sche
 
 ## 12. Out of scope for v1
 
-Cycles/sprints and milestones, estimates and points, notifications (email, in-app, `@` mentions), issue subscriptions/following, reactions and "resolve thread" on comments, saved views and filters, configurable statuses/workflows, multiple labels and label groups, issue templates, relations beyond parent/duplicate (blocks/related), due dates and SLAs, import/export (CSV, Linear), integrations (GitHub, Slack), global full-text search, real-time collaborative editing, automations (auto-close, auto-archive), client access (that is the portal), List/Timeline views (board only).
+Cycles/sprints and milestones, estimates and points, notifications (email, in-app, `@` mentions), issue subscriptions/following, reactions and "resolve thread" on comments, saved views and filters, configurable statuses/workflows, multiple labels and label groups, issue templates, relations beyond parent/duplicate (blocks/related), SLAs and timed due dates (the all-day due date **is** in v1, D7), import/export (CSV, Linear), integrations (GitHub, Slack), global full-text search, real-time collaborative editing, automations (auto-close, auto-archive), client access (that is the portal), List/Timeline views (board only).
 
 ## 13. Decisions and open questions
 
@@ -387,6 +389,8 @@ What is documented here:
 - **(a) `Dev` in the existing role selector.** `Dev` is added to `ROLES`, to `AppRole`/`isAppRole` and to the validation message of `PATCH /api/team`; no new screen. Still Admin only, same rate limit and same `team.role_changed` audit. Changing someone **from** `Dev` to another role removes their `project_members` and `issue_assignees` rows (and audits it).
 - **(b) Project members, Admin only, in-app.** From the project page ("Members" tab: add and remove Devs, with search by display name) and, optionally, from Settings → Team (per user: "Projects" where they are a member). Calls `PUT/DELETE /api/projects/:id/members/:userId` (`requireAdmin`; the change cannot be made via PostgREST). Audits `project.member_added` / `project.member_removed`. The Admin sees the email on this screen only by being Admin (as in Team); other roles see names only (D4).
 - **(c) Optional, future: "Invite user" in Settings → Team.** Today there is no public signup, and new accounts depend on the Dashboard. Proposal: an Admin enters an email and an initial role; the server (service role, `createSupabaseAdminClient`) calls `auth.admin.inviteUserByEmail` (or `generateLink` of type `invite` delivered by Resend, like the portal), creates the profile with that role, and audits `team.user_invited` (no plain email: `meta` with id and role). Admin only, with rate limit and body cap like `PATCH /api/team`. Important: today the `handle_new_user()` trigger creates `Seller` by default; an invited account should be born with the chosen role or with no access until the Admin assigns one. Not part of Projects/Issues v1.
+
+**D7. `due_date` in the Projects/Issues migration (Ociel's decision, 30 Nov 2026, from the Calendar spec).** `projects.due_date` and `issues.due_date` are optional `date` columns (all-day, no time or zone) created in the P1 and P4 migrations. The Calendar reads them ([`calendar.md`](./calendar.md)): a user sees a due date only if they see that issue or project (a Dev only as a member). Changing them audits `issue.updated` / `project.updated` with `due_date` in the safe-field list (before→after). Both specs agree on this.
 
 ### Open questions
 
