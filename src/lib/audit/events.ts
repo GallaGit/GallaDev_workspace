@@ -130,3 +130,68 @@ export async function logLeadAiAnalyzed(input: {
     diff: { fields: [], meta: { model: input.model.slice(0, 80), success: input.success } },
   });
 }
+
+type AssistantActor = { id: string; email: string | null; role: "Admin" | "Seller" | "Viewer" };
+
+/** Nunca recibe ni guarda prompts, consultas ni respuestas: solo contadores y códigos. */
+export async function logAssistantQueried(
+  actor: AssistantActor,
+  meta: { model: string; success: boolean; toolCount: number; latencyMs: number },
+): Promise<void> {
+  await logAudit({
+    actor,
+    action: "assistant.queried",
+    entity: "assistant",
+    entityId: actor.id,
+    diff: {
+      fields: [],
+      meta: {
+        model: meta.model.slice(0, 80),
+        success: meta.success,
+        toolCount: meta.toolCount,
+        latencyMs: Math.round(meta.latencyMs),
+      },
+    },
+  });
+}
+
+export async function logAssistantToolCalled(
+  actor: AssistantActor,
+  meta: {
+    tool: string;
+    success: boolean;
+    latencyMs: number;
+    rowCount: number;
+    leadId?: string | null;
+  },
+): Promise<void> {
+  await logAudit({
+    actor,
+    action: "assistant.tool_called",
+    entity: "assistant",
+    entityId: actor.id,
+    leadId: meta.leadId,
+    diff: {
+      fields: [],
+      meta: {
+        tool: meta.tool.slice(0, 40),
+        success: meta.success,
+        latencyMs: Math.round(meta.latencyMs),
+        rowCount: meta.rowCount,
+      },
+    },
+  });
+}
+
+export async function logAssistantBlocked(
+  actor: AssistantActor,
+  reason: string,
+): Promise<void> {
+  await logAudit({
+    actor,
+    action: "assistant.blocked",
+    entity: "assistant",
+    entityId: actor.id,
+    diff: { fields: [], meta: { reason: reason.slice(0, 40) } },
+  });
+}
