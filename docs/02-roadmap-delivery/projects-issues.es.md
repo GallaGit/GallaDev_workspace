@@ -443,6 +443,8 @@ Ideas del dueño, **no son v1 ni están comprometidas**. Ambas dependen de que P
 
 ### 15.1 Agente de IA dentro de GDW
 
+> **Spec dedicada:** el asistente de IA interno (Beta, solo lectura, RAG con `pgvector`, capa MCP interna y guardarraíles) está especificado en [`ai-assistant.es.md`](./ai-assistant.es.md) (EN: [`ai-assistant.md`](./ai-assistant.md)). Esta sección conserva solo la idea sobre proyectos e issues (triaje, resúmenes, sub-issues); las sugerencias y acciones sobre issues entran en el Post-Beta de esa spec.
+
 - **Objetivo:** un asistente que trabaja sobre proyectos e issues, al estilo de los agentes de Linear: triaje (sugerir prioridad, etiqueta y responsables), resumen de un issue o de un hilo largo, y propuesta de sub-issues.
 - **Alcance aproximado:** acciones bajo demanda desde el detalle del issue («Resumir», «Proponer sub-issues», «Sugerir prioridad»). Primero **solo sugerencias** que el usuario acepta; creación automática solo en una fase posterior. Reutiliza el proveedor y modelo de IA ya configurados en Ajustes y el patrón de `lead.ai_analyzed`.
 - **Seguridad:**
@@ -454,6 +456,8 @@ Ideas del dueño, **no son v1 ni están comprometidas**. Ambas dependen de que P
 - **Preguntas abiertas:** ¿el agente es un usuario propio («GDW Agent») asignable o solo una acción del usuario? ¿Qué acciones pueden aplicarse sin confirmar? ¿Coste y límite de uso por usuario y por día? ¿Se envía contenido de adjuntos o solo texto? ¿Debe poder leer proyectos de otros leads si el usuario es Admin?
 
 ### 15.2 Servidor MCP de GDW
+
+> La capa MCP **interna** de solo lectura (Beta) vive en [`ai-assistant.es.md`](./ai-assistant.es.md) §6.4. Este servidor externo (HTTP, Cursor/Claude) queda diferido hasta que existan tokens personales revocables y reutilizará ese registro de herramientas.
 
 - **Objetivo:** exponer proyectos e issues a agentes de IA externos (por ejemplo Cursor o Claude) mediante el Model Context Protocol.
 - **Alcance aproximado:** herramientas de lectura (listar proyectos, leer issue, leer comentarios) y de escritura (crear y actualizar issue, cambiar estado, crear comentario). Versión inicial solo lectura; escritura después. Sin adjuntos binarios al principio.

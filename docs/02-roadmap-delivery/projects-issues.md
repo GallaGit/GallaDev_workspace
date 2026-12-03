@@ -441,6 +441,8 @@ Owner ideas, **not v1 and not committed**. Both depend on Projects/Issues v1 bei
 
 ### 15.1 AI agent inside GDW
 
+> **Dedicated spec:** the internal AI assistant (Beta, read-only, RAG with `pgvector`, internal MCP layer and guardrails) is specified in [`ai-assistant.md`](./ai-assistant.md) (ES: [`ai-assistant.es.md`](./ai-assistant.es.md)). This section keeps only the idea about projects and issues (triage, summaries, sub-issues); suggestions and actions on issues fall under that spec's Post-Beta.
+
 - **Goal:** an assistant that works on projects and issues, in the spirit of Linear's agents: triage (suggest priority, label and assignees), summarise an issue or a long thread, and propose sub-issues.
 - **Rough scope:** on-demand actions from the issue detail ("Summarise", "Propose sub-issues", "Suggest priority"). First **suggestions only** that the user accepts; automatic creation only in a later phase. Reuses the AI provider and model already configured in Settings and the `lead.ai_analyzed` pattern.
 - **Security:**
@@ -452,6 +454,8 @@ Owner ideas, **not v1 and not committed**. Both depend on Projects/Issues v1 bei
 - **Open questions:** is the agent its own assignable user ("GDW Agent") or just an action of the user? Which actions may apply without confirmation? Cost and usage limit per user per day? Are attachment contents sent or only text? Should an Admin's agent read projects of other leads?
 
 ### 15.2 GDW MCP server
+
+> The read-only **internal** MCP layer (Beta) lives in [`ai-assistant.md`](./ai-assistant.md) §6.4. This external server (HTTP, Cursor/Claude) is deferred until revocable personal tokens exist and will reuse that tool registry.
 
 - **Goal:** expose projects and issues to external AI agents (e.g. Cursor or Claude) via the Model Context Protocol.
 - **Rough scope:** read tools (list projects, read issue, read comments) and write tools (create and update issue, change status, create comment). Initial version read-only; writes later. No binary attachments at first.
