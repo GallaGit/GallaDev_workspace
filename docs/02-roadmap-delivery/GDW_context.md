@@ -75,6 +75,7 @@ Per-user identity (Supabase Auth + `profiles.role`) is in place. The first deliv
 - **Projects / Issues (per-lead work board).** Specified, not implemented. See [`projects-issues.md`](./projects-issues.md) (ES: [`projects-issues.es.md`](./projects-issues.es.md)). A lead has many projects; each opens an "Issues" board (Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate) modelled on Linear. It clashes with the client portal's `projects` table (open question Q1).
 - **Future Projects/Issues ideas (after v1).** An AI agent inside GDW (triage, summaries, sub-issues) and an MCP server for external agents. Ideas only, not committed: see section 15 of [`projects-issues.md`](./projects-issues.md).
 - **Email management inside GDW** («Correo», `/correo`). **Implemented 30 Sep 2026 (PR #65).** Same spec as company email: [`company-email.md`](./company-email.md) (ES: [`company-email.es.md`](./company-email.es.md)). The old placeholder (no spec) is closed by the 29 Sep 2026 decision.
+- **Correo rich-text editor and content security (future phase).** Specified, not implemented (documentation only). Rich-text compose (formatting, palette colors, links, inline images, signatures) with strict HTML sanitization and antivirus/quarantine scanning for images and attachments. See [`email-rich-editor.md`](./email-rich-editor.md) (ES: [`email-rich-editor.es.md`](./email-rich-editor.es.md)).
 
 ## Versioned roadmap
 

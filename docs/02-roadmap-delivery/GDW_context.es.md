@@ -79,6 +79,7 @@ cuerpos de correo ni textos de IA).
 - **Proyectos / Issues (tablero de trabajo por lead).** Especificado, no implementado. Ver [`projects-issues.es.md`](./projects-issues.es.md) (EN: [`projects-issues.md`](./projects-issues.md)). Un lead tiene varios proyectos; cada proyecto abre un tablero «Issues» (Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate) con Linear como referencia. Colisiona con la tabla `projects` del portal de cliente (pregunta abierta Q1).
 - **Ideas futuras de Proyectos/Issues (después de v1).** Un agente de IA dentro de GDW (triaje, resúmenes, sub-issues) y un servidor MCP para agentes externos. Solo ideas, sin compromiso: ver la sección 15 de [`projects-issues.es.md`](./projects-issues.es.md).
 - **Gestión de emails en la plataforma GDW** («Correo», `/correo`). **Implementada el 30 Sep 2026 (PR #65).** Es la misma spec que el email de empresa: [`company-email.es.md`](./company-email.es.md) (EN: [`company-email.md`](./company-email.md)). El placeholder anterior (sin spec) queda cerrado por la decisión del 29 Sep 2026.
+- **Editor enriquecido de Correo y seguridad de contenido (fase futura).** Especificado, no implementado (solo documentación). Redacción con texto enriquecido (formato, colores de paleta, enlaces, imágenes en línea, firmas), sanitización estricta de HTML y escaneo antivirus/cuarentena para imágenes y adjuntos. Ver [`email-rich-editor.es.md`](./email-rich-editor.es.md) (EN: [`email-rich-editor.md`](./email-rich-editor.md)).
 
 ## Roadmap por versiones
 
