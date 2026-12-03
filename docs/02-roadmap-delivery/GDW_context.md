@@ -76,6 +76,7 @@ Per-user identity (Supabase Auth + `profiles.role`) is in place. The first deliv
 - **Future Projects/Issues ideas (after v1).** An AI agent inside GDW (triage, summaries, sub-issues) and an MCP server for external agents. Ideas only, not committed: see section 15 of [`projects-issues.md`](./projects-issues.md).
 - **Calendar (due dates, lead appointments, Google Calendar).** Specified, not implemented. See [`calendar.md`](./calendar.md) (ES: [`calendar.es.md`](./calendar.es.md)). Depends on adding `due_date` to the Projects/Issues spec; Google sync is per user, GDW → Google first.
 - **Email management inside GDW** («Correo», `/correo`). **Implemented 30 Sep 2026 (PR #65).** Same spec as company email: [`company-email.md`](./company-email.md) (ES: [`company-email.es.md`](./company-email.es.md)). The old placeholder (no spec) is closed by the 29 Sep 2026 decision.
+- **Correo rich-text editor and content security (future phase).** Specified, not implemented (documentation only). Rich-text compose (formatting, palette colors, links, inline images, signatures) with strict HTML sanitization and antivirus/quarantine scanning for images and attachments. See [`email-rich-editor.md`](./email-rich-editor.md) (ES: [`email-rich-editor.es.md`](./email-rich-editor.es.md)).
 
 ## Versioned roadmap
 
