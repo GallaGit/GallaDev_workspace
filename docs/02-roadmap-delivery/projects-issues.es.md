@@ -110,6 +110,7 @@ CREATE TABLE public.projects (
   lead_id     uuid NOT NULL REFERENCES public.leads(id) ON DELETE RESTRICT, -- 1:N, sin UNIQUE
   name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
   description text,
+  due_date    date NULL,                           -- fecha de entrega (día completo); lee el Calendario
   archived    boolean NOT NULL DEFAULT false,
   created_by  uuid NOT NULL REFERENCES auth.users(id),
   created_at  timestamptz NOT NULL DEFAULT now(),
@@ -132,6 +133,7 @@ CREATE TABLE public.issues (
   created_by      uuid NOT NULL REFERENCES auth.users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
+  due_date        date NULL,                       -- fecha de entrega (día completo); lee el Calendario
   closed_at       timestamptz NULL,                -- se fija al entrar en done/canceled/duplicate
   UNIQUE (project_id, number),
   CHECK (parent_issue_id IS NULL OR parent_issue_id <> id),
@@ -267,7 +269,7 @@ Reglas:
 - Se abre como panel lateral/modal con URL propia (`/proyectos/[id]/issues/[n]`).
 - **Título como H1** (un solo `<h1>` por vista), editable en línea para quien puede escribir.
 - **Descripción:** editor Markdown con **emojis** (selector y Unicode directo) y **adjuntos** por arrastrar/pegar; imágenes en línea, otros ficheros como lista descargable. Tope 50 MB por fichero.
-- Propiedades en barra lateral: estado, prioridad (alta/media/baja), responsables (multi-selector), etiqueta (texto libre con sugerencias), proyecto/lead (enlace a la ficha), fechas, `duplicate_of` cuando aplica.
+- Propiedades en barra lateral: estado, prioridad (alta/media/baja), responsables (multi-selector), etiqueta (texto libre con sugerencias), **fecha de entrega** (opcional, selector de fecha), proyecto/lead (enlace a la ficha), fechas, `duplicate_of` cuando aplica.
 - **Sub-issues:** lista bajo la descripción con estado, responsables y «+ Añadir sub-issue»; cada una se abre con su propio detalle y muestra a su padre en la cabecera.
 - **Comentarios debajo del issue, más recientes primero.** Caja de nuevo comentario arriba de la lista; cada comentario tiene «Responder» y las respuestas aparecen sangradas bajo su raíz. Editar/borrar propio; Admin modera. Los borrados dejan «Comentario eliminado» si tiene respuestas.
 - **Historial** del issue (cambios de estado, prioridad, responsables) desde `audit_log`, como la sección «Historial» del lead.
@@ -338,7 +340,7 @@ Errores con el formato `{ error, code }` existente. Validación con los esquemas
 
 ## 12. Fuera de alcance en v1
 
-Ciclos/sprints y hitos, estimaciones y puntos, notificaciones (correo, in-app, menciones `@`), suscripciones/seguimiento de issues, reacciones y «resolver hilo» en comentarios, vistas guardadas y filtros guardados, estados/flujos configurables, etiquetas múltiples y grupos de etiquetas, plantillas de issue, relaciones entre issues además de padre/duplicado (bloquea/relacionado), fechas de entrega y SLAs, importación/exportación (CSV, Linear), integraciones (GitHub, Slack), búsqueda de texto completo global, edición colaborativa en tiempo real, automatizaciones (autocierre, autoarchivo), acceso de clientes (eso es el portal), vista Lista/Timeline (solo tablero).
+Ciclos/sprints y hitos, estimaciones y puntos, notificaciones (correo, in-app, menciones `@`), suscripciones/seguimiento de issues, reacciones y «resolver hilo» en comentarios, vistas guardadas y filtros guardados, estados/flujos configurables, etiquetas múltiples y grupos de etiquetas, plantillas de issue, relaciones entre issues además de padre/duplicado (bloquea/relacionado), SLAs y fechas de entrega con hora (la fecha de entrega de día completo **sí** entra en v1, D7), importación/exportación (CSV, Linear), integraciones (GitHub, Slack), búsqueda de texto completo global, edición colaborativa en tiempo real, automatizaciones (autocierre, autoarchivo), acceso de clientes (eso es el portal), vista Lista/Timeline (solo tablero).
 
 ## 13. Decisiones y preguntas abiertas
 
@@ -388,6 +390,8 @@ Lo que se documenta aquí:
 - **(a) Rol `Dev` en el selector existente.** `Dev` se añade a `ROLES`, a `AppRole`/`isAppRole` y al mensaje de validación de `PATCH /api/team`; sin pantalla nueva. Sigue siendo solo Admin, con el mismo cupo y la misma auditoría `team.role_changed`. Cambiar a alguien **desde** `Dev` a otro rol retira sus filas de `project_members` y de `issue_assignees` (y lo audita).
 - **(b) Miembros de proyecto, solo Admin, en la app.** Desde la página del proyecto (pestaña «Miembros»: añadir y quitar Devs, con buscador por nombre visible) y, opcionalmente, desde Ajustes → Equipo (por usuario: «Proyectos» donde es miembro). Llama a `PUT/DELETE /api/projects/:id/members/:userId` (`requireAdmin`; el cambio no se puede hacer por PostgREST). Audita `project.member_added` / `project.member_removed`. El Admin ve el correo en esta pantalla solo por ser Admin (como en Equipo); los demás roles ven solo nombres (D4).
 - **(c) Opcional y futuro: «Invitar usuario» en Ajustes → Equipo.** Hoy no hay alta pública, y las cuentas nuevas dependen del Dashboard. Propuesta: un Admin escribe un correo y un rol inicial; el servidor (service role, `createSupabaseAdminClient`) llama a `auth.admin.inviteUserByEmail` (o `generateLink` tipo `invite` entregado por Resend, como el portal), crea el perfil con ese rol, y se audita `team.user_invited` (sin el correo en claro: `meta` con id y rol). Solo Admin, con cupo y límite de cuerpo como `PATCH /api/team`. Importante: hoy el trigger `handle_new_user()` crea `Seller` por defecto; una cuenta invitada debería nacer con el rol elegido o sin acceso hasta que el Admin lo asigne. No es parte de v1 de Proyectos/Issues.
+
+**D7. `due_date` en la migración de Proyectos/Issues (decisión de Ociel, 30 Nov 2026, desde la spec de Calendario).** `projects.due_date` e `issues.due_date` son columnas `date` opcionales (día completo, sin hora ni zona) que se crean en las migraciones de P1 y P4. Las lee el Calendario ([`calendar.es.md`](./calendar.es.md)): un usuario ve la entrega solo si ve ese issue o proyecto (el Dev, solo si es miembro). Cambiarlas audita `issue.updated` / `project.updated` con `due_date` en la lista de campos seguros (antes→después). Ambas specs coinciden en esto.
 
 ### Preguntas abiertas
 

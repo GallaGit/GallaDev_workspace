@@ -3,7 +3,7 @@
 > **Estado:** propuesto, no implementado · decisiones D1–D5 confirmadas por Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-12-03
 > **No presentar como comportamiento actual:** no existen las rutas `/api/assistant/*`, la tabla de conocimiento ni la extensión `pgvector` activada, el espacio de rate limit `ai:assistant`, la capa MCP interna ni los eventos de auditoría `assistant.*`. Solo documentación: esta spec no trae código ni migraciones.
 > Versión en inglés: [`ai-assistant.md`](./ai-assistant.md). Amplía la idea breve de [`projects-issues.es.md`](./projects-issues.es.md) §15 (que ahora apunta aquí).
-> Nota: en este repo todavía no hay spec de calendario; las herramientas de Proyectos, Issues y Calendario se describen como enchufables y quedan pendientes de que exista su código.
+> Nota: Proyectos/Issues ([`projects-issues.es.md`](./projects-issues.es.md)) y Calendario ([`calendar.es.md`](./calendar.es.md)) ya están especificados pero no implementados en código; sus herramientas se describen como enchufables y quedan pendientes de que llegue su código.
 
 ## 1. Contexto y objetivo
 
@@ -159,7 +159,7 @@ Dedicado y separado del LLM de chat de Groq (D2). El proveedor y modelo exactos 
 | --- | --- | --- |
 | `projects_list` / `projects_get` | Proyectos de un lead y su estado. | Proyectos (P1–P3 de [`projects-issues.es.md`](./projects-issues.es.md)). |
 | `issues_search` / `issues_get` / `issue_comments` | Issues, sub-issues y comentarios (dato no fiable). | Issues y comentarios (P4–P8). El rol `Dev` solo vería sus proyectos asignados. |
-| `calendar_events` | Eventos próximos y huecos del usuario. | Módulo de calendario (aún sin spec ni código en este repo). |
+| `calendar_events` | Eventos próximos y huecos del usuario. | Módulo de calendario ([`calendar.es.md`](./calendar.es.md); especificado, pendiente de implementar en código). |
 
 Se registran en la capa MCP **solo** cuando su módulo está desplegado y probado; hasta entonces no aparecen en la lista de herramientas del LLM.
 
@@ -258,7 +258,7 @@ El actor es el usuario (`actor_id`, `actor_role`). Cada evento incluye `model`, 
 | **A4** | **RAG (slice 2 de D2):** migración `pgvector` + tablas de conocimiento + RLS, ingesta/chunking, proveedor de embeddings, `knowledge_search`. | A3, decisión Q1 | Medio-alto (extensión y proveedor nuevos; migración manual) |
 | **A5** | **Calidad de RAG:** calibrar `k` y `min_score` con un set de preguntas, reindexado incremental, panel mínimo de Admin para cargar documentos estables. | A4 | Bajo-medio |
 | **A6** | **Herramientas de Proyectos e Issues** (enchufables), con rol `Dev` acotado a sus proyectos. | Proyectos/Issues P1b–P8 | Medio |
-| **A7** | **Herramienta de Calendario** (enchufable). | Módulo de calendario | Medio |
+| **A7** | **Herramienta de Calendario** (enchufable). | Módulo de calendario ([`calendar.es.md`](./calendar.es.md)) implementado en código | Medio |
 
 Las migraciones las aplica Ociel a mano en producción, como en las demás features.
 

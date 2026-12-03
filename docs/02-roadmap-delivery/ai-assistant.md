@@ -3,7 +3,7 @@
 > **Status:** proposed, not implemented · decisions D1–D5 confirmed by Ociel; the rest is a draft pending validation · **Updated:** 2026-12-03
 > **Do not present as current behaviour:** there are no `/api/assistant/*` routes, no knowledge tables, no enabled `pgvector` extension, no `ai:assistant` rate-limit namespace, no internal MCP layer, and no `assistant.*` audit events. Documentation only: this spec ships no code and no migrations.
 > ES: [`ai-assistant.es.md`](./ai-assistant.es.md). It expands the brief idea in [`projects-issues.md`](./projects-issues.md) §15 (which now points here).
-> Note: this repo has no calendar spec yet; the Projects, Issues and Calendar tools are described as pluggable and stay pending until their code exists.
+> Note: Projects/Issues ([`projects-issues.md`](./projects-issues.md)) and Calendar ([`calendar.md`](./calendar.md)) are already specified but not implemented in code; their tools are described as pluggable and stay pending until their code lands.
 
 ## 1. Context and goal
 
@@ -159,7 +159,7 @@ Dedicated and separate from the Groq chat LLM (D2). The exact provider and model
 | --- | --- | --- |
 | `projects_list` / `projects_get` | A lead's projects and their status. | Projects (P1–P3 of [`projects-issues.md`](./projects-issues.md)). |
 | `issues_search` / `issues_get` / `issue_comments` | Issues, sub-issues and comments (untrusted data). | Issues and comments (P4–P8). A `Dev` would only see assigned projects. |
-| `calendar_events` | The user's upcoming events and free slots. | Calendar module (no spec or code in this repo yet). |
+| `calendar_events` | The user's upcoming events and free slots. | Calendar module ([`calendar.md`](./calendar.md); specified, pending implementation in code). |
 
 They are registered in the MCP layer **only** once their module is deployed and tested; until then they do not appear in the LLM's tool list.
 
@@ -258,7 +258,7 @@ The actor is the user (`actor_id`, `actor_role`). Each event carries `model`, to
 | **A4** | **RAG (D2 slice 2):** `pgvector` migration + knowledge tables + RLS, ingestion/chunking, embedding provider, `knowledge_search`. | A3, decision Q1 | Medium-high (new extension and provider; manual migration) |
 | **A5** | **RAG quality:** calibrate `k` and `min_score` against a question set, incremental re-indexing, minimal Admin panel to load stable documents. | A4 | Low-medium |
 | **A6** | **Projects and Issues tools** (pluggable), with the `Dev` role scoped to its projects. | Projects/Issues P1b–P8 | Medium |
-| **A7** | **Calendar tool** (pluggable). | Calendar module | Medium |
+| **A7** | **Calendar tool** (pluggable). | Calendar module ([`calendar.md`](./calendar.md)) implemented in code | Medium |
 
 Ociel applies migrations by hand in production, as with the other features.
 
