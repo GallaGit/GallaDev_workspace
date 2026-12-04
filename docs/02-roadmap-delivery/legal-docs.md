@@ -154,7 +154,7 @@ Run VIES for any EU VAT number before choosing the treatment. Store the result (
 If GDW issues invoices, it is an **invoicing system** under RD 1007/2023. The deadline was postponed by **RDL 43/2026** to **before 6 Oct 2028**. Requirements: **immutable invoices** (corrections only through **rectifying invoices**), a **hash-chained register**, a **QR code** and the **VERI*FACTU legend**.
 
 - **Design now:** immutable invoice data and numbering, rectifying invoices as the only correction path, a monotonic series without gaps, and a record of the previous record's hash so a chain can be added later.
-- **Recommended v1:** GDW **prepares the invoice data**; the **invoice is issued with an external Verifactu-ready tool** (Q14). GDW stores the issued PDF/number as a reference, not as the legal register.
+- **Recommended v1:** GDW **prepares the invoice data**; the **invoice is issued with an external Verifactu-ready tool** (Q14, still open). GDW stores the issued PDF/number as a reference, not as the legal register. Ociel will research the tool; examples only, **no recommendation**: Holded, Quipu. The deadline is **before 6 Oct 2028**.
 - **Future slice:** native Verifactu (register, hash chain, QR, legend) with its own spec.
 - **TicketBAI does not apply** (Basque Country only).
 
@@ -178,7 +178,7 @@ Today `leads` has `companyName`, `address`, `postalCode`, `city`, `province` (co
 
 Option A (proposed): a **separate table** `client_fiscal_data`, one row per lead (`lead_id` unique, FK), with the fields above, `vies_status`, `vies_checked_at`, `vies_proof_path`, `updated_by`, `updated_at`. Reasons: sensitive data isolated, RLS stricter than `leads` (the whole `leads` row is readable by all roles), list queries do not carry it.
 
-Option B: columns on `leads`. Simpler, but exposes fiscal data to every role that can read the lead and widens exports and the AI assistant's reach. Q4 asks Ociel.
+Option B: columns on `leads`. Simpler, but exposes fiscal data to every role that can read the lead and widens exports and the AI assistant's reach. **Decided (Q4, 2026-12-04): Option A**, a separate `client_fiscal_data` table linked to the lead (FK `lead_id`); `leads` is not modified.
 
 Either way:
 
@@ -231,7 +231,7 @@ A **qualified remote-signing provider**, or a signature provider (**Signaturit**
 | IRPF 7% letter | **Acknowledgement** (the payer must keep it signed) | The acknowledgement or delivery proof |
 | Invoices | Nothing; signature optional | Number and hash |
 
-The acceptance mechanism per document is Q15.
+**Decided (Q15, 2026-12-04):** acceptance of the art. 28 agreement and the terms is a click **«Estoy de acuerdo»** with an **evidence log**: timestamp, document version and hash, IP, user agent and email. The legal agent confirms it is one of the valid mechanisms. The client opens a single-use, expiring link from the email (no GDW account), sees the exact document and clicks; the record is append-only.
 
 ## 9. Delivery (Correo, no auto-send)
 
@@ -246,7 +246,7 @@ The acceptance mechanism per document is Q15.
 | Action | Admin | Seller | Viewer |
 | --- | --- | --- | --- |
 | See package **status** on the lead (state, document types) | Yes | Only for their leads | Yes (read-only) |
-| See documents, invoice data or fiscal data (PDFs, NIF/CIF/VAT, address, VIES proof) | Yes | **No** (proposed; Q8) | **No** (proposed; Q8) |
+| See documents, invoice data or fiscal data (PDFs, NIF/CIF/VAT, address, VIES proof) | Yes | **No** (decided; Q8) | **No** (decided; Q8) |
 | Edit fiscal data, processor checkbox, ROI setting | Yes | No | No |
 | Adjust document set | Yes | No | No |
 | **Approve** | **Yes** | No | No |
@@ -297,17 +297,17 @@ Each slice is a small PR with tests; every migration is applied by hand before d
 | Slice | Scope | Depends on | Acceptance criteria |
 | --- | --- | --- | --- |
 | **L0** | Docs only (this spec and the link in `GDW_context`). | — | Spec reviewed by Ociel; open questions answered or deferred; no code or migration in the PR. |
-| **L1** | Fiscal data: migration (table per Q4), domain type, per-client-type validation, Admin edit UI, audit by field names, exclusion from exports/AI. | L0, Q4 | Required fields enforced per client type (section 6); non-Admin cannot read or write them (API and RLS tests); audit shows field names, never values; non-EU private individual is marked manual review. |
+| **L1** | Fiscal data: migration (`client_fiscal_data` table, `leads` untouched), domain type, per-client-type validation, Admin edit UI, audit by field names, exclusion from exports/AI. | L0 | Required fields enforced per client type (section 6); `leads` gets no new column; non-Admin cannot read or write them (API and RLS tests); audit shows field names, never values; non-EU private individual is marked manual review. |
 | **L2** | **VIES validation and ROI setting:** VIES check with stored proof and date; `legal.roi_registered` setting (default off). | L1 | A valid VAT stores proof (hash, date) in the private bucket; VIES down leaves the case unresolved, never "valid"; with ROI off the reverse-charge case is **blocked** (test); `legal.vies_checked` has no response body. |
 | **L3** | **Packages and rules:** `legal_packages`, state machine, proposal on `Cliente`, rules as versioned config (section 4 matrix), **processor checkbox**, art. 13 vs 14 wording from `leads.source`, banner on the lead. | L1, L2 | Moving to `Cliente` creates one `proposed` package with the set from the matrix; nothing generated or sent; art. 14 variant for referral/platform; processor agreement only if checkbox = yes; consumer extras only for ES private individuals; IRPF letter only for ES company/autónomo and never from 2029; a second transition does not duplicate; Seller/Viewer see status only. |
 | **L4** | Approval gate: Admin-only approve endpoint, missing-data and checkbox checklist, `legal.package_approved`. | L3 | Non-Admin gets 403; approval blocked while data is missing, the checkbox is unanswered or the case is blocked; no endpoint can generate from `proposed`; audit entry has no content. |
 | **L5** | Templates and generation of **final PDFs**: versioned templates with `approved_by_legal`, rendering, private bucket + RLS, `legal_documents`, signed-URL download, audit. | L4, Q6, legal review | Unreviewed template refuses to generate; every placeholder filled or generation fails; PDF stored privately, linked to the lead; `sha256` recorded; regeneration supersedes, never overwrites; bucket not publicly readable (test). |
 | **L6** | **Signed-PDF upload and verification:** Admin uploads signed PDFs; verify signature present and content matches; `legal.document_signed` / `legal.signature_rejected`; no certificate handling. | L5 | An unsigned or altered PDF is rejected; a PAdES-signed copy of the generated PDF is accepted and stored privately; the original is kept; the package becomes `signed` only when all required documents verify; no certificate, key or password is ever uploaded or stored (review item). |
-| **L7** | Correo delivery and acknowledgements: "Prepare email" creates a draft only from verified signed PDFs; "Mark as sent"; delivery proof stored; client acceptance recording per Q15; `legal.draft_created`, `legal.document_sent`, `legal.acceptance_recorded`. | L6, Q15 | No send without Ociel pressing Send in Correo (test that no code path calls Resend send); draft refused while a required signed PDF is missing; `sent` only by Admin action; Resend log reference stored; audit stores ids and counts. |
-| **L8** | **Immutable invoice data:** `invoice_data` with numbering series, rectifying invoices, hash chaining of records, treatment by client type, export to the external Verifactu-ready tool. | L1, L2, Q14 | No UPDATE or DELETE possible on issued records (test); a correction creates a rectifying record; numbering has no gaps and is monotonic; each invoice carries the art. 6 RD 1619/2012 fields; treatment text matches section 5 for each client type; `invoice.data_prepared` / `invoice.exported` audited without amounts or tax ids. |
+| **L7** | Correo delivery and acknowledgements: "Prepare email" creates a draft only from verified signed PDFs; "Mark as sent"; delivery proof stored; client acceptance by click «Estoy de acuerdo» with an evidence log; `legal.draft_created`, `legal.document_sent`, `legal.acceptance_recorded`. | L6 | No send without Ociel pressing Send in Correo (test that no code path calls Resend send); draft refused while a required signed PDF is missing; the acceptance link is single-use and expiring and stores timestamp, document version and hash, IP, user agent and email in an append-only record (no UPDATE/DELETE); a changed document version needs a new acceptance; `sent` only by Admin action; Resend log reference stored; audit stores ids and counts. |
+| **L8** | **Immutable invoice data:** `invoice_data` with numbering series, rectifying invoices, hash chaining of records, treatment by client type, export to the external Verifactu-ready tool. | L1, L2; Q14 (tool choice) before export | No UPDATE or DELETE possible on issued records (test); a correction creates a rectifying record; numbering has no gaps and is monotonic; each invoice carries the art. 6 RD 1619/2012 fields; treatment text matches section 5 for each client type; `invoice.data_prepared` / `invoice.exported` audited without amounts or tax ids. |
 | **L9** | Retention: `retain_until`, block-then-delete, hook in the retention job, audit by type and count. | L5, L8 | Periods match section 11; documents inside a period survive a lead purge as specified; deletions audited without content. |
 | **L10** | E2E (Admin, Seller, Viewer), accessibility, ES/EN i18n, update status in the docs. | L1–L9 | Role matrix verified end to end; docs updated from "proposed" to implemented. |
-| **Lx** | **Future:** native Verifactu (register, hash chain, QR, legend) before **6 Oct 2028**; remote or provider signing (Signaturit/DocuSign) with per-signature approval; certificate-chain validation; client portal delivery; the 15% rate from 2029. | Decisions Q7b, Q14 | Own spec each. |
+| **Lx** | **Future:** native Verifactu (register, hash chain, QR, legend) before **6 Oct 2028**; remote or provider signing (Signaturit/DocuSign) with per-signature approval; certificate-chain validation; client portal delivery; the 15% rate from 2029. | Decisions Q7b, Q14 (before **6 Oct 2028**) | Own spec each. |
 
 ## 15. Acceptance criteria (v1, overall)
 
@@ -317,8 +317,10 @@ Each slice is a small PR with tests; every migration is applied by hand before d
 4. The set follows the section 4 matrix; origin only changes the art. 14 wording; the processor agreement appears only when the checkbox is yes.
 5. The EU VIES-valid case is blocked while the ROI setting is off; VIES proof and date are stored.
 6. Documents are final, in a private bucket, linked to the lead, immutable and versioned; signed copies are verified before any draft is created; no certificate is stored.
-7. Invoice data is immutable, corrected only by rectifying records, and exportable to an external tool.
-8. Every step produces an `entidad.verbo` audit event with no document content, no NIF/CIF/VAT and no addresses.
+7. Fiscal data lives only in `client_fiscal_data` (FK to the lead); `leads` is unchanged; only Admin can read it or the PDFs.
+8. Client acceptance of the art. 28 agreement and the terms is a recorded click with an evidence log; EU reverse-charge cases stay blocked.
+9. Invoice data is immutable, corrected only by rectifying records, and exportable to an external tool.
+10. Every step produces an `entidad.verbo` audit event with no document content, no NIF/CIF/VAT and no addresses.
 
 ## 16. Decisions and open questions
 
@@ -330,20 +332,26 @@ Each slice is a small PR with tests; every migration is applied by hand before d
 - **Q7. Signature.** Section 8: local AutoFirma batch signing, signed PDFs uploaded and verified, certificate never stored; remote or provider signing as a future option.
 - **Q9. Retention.** Section 11.
 
+### Decisions by Ociel (2026-12-04)
+
+- **Q16. ROI.** EU reverse-charge clients **stay blocked**: no ROI registration is planned for now. The `legal.roi_registered` setting stays off; GDW offers no alternative flow.
+- **Q4. Fiscal data location.** A separate **`client_fiscal_data`** table linked to the lead (FK `lead_id`). `leads` is **not modified**. Whether the lead's `companyName`/`address` may prefill it remains open (Q4b).
+- **Q8. RBAC.** Seller and Viewer **cannot** see fiscal data or PDFs for now; **Admin only**. They still see the package status (state and document types). Revisit later if Ociel wants otherwise.
+- **Q15. Client acceptance.** Click **«Estoy de acuerdo»** with an evidence log (timestamp, document version and hash, IP, user agent, email) for the art. 28 agreement and the terms; one of the valid mechanisms per the legal agent (section 8).
+- **Q14 stays open.** Ociel will research the external Verifactu-ready tool (examples: Holded, Quipu; no recommendation). Deadline: before 6 Oct 2028.
+
 ### Open questions
 
+4b. **Prefill (Q4b).** May the lead's `companyName`/`address` prefill the fiscal data as a starting value?
+
 3. **Origin values (Q3).** Which `source` values count as "referral" or "platform" (art. 14 wording)? Normalized list or free text? What should a null `source` do (proposed: art. 13 and flag)?
-4. **Fiscal data location (Q4).** Separate `client_fiscal_data` table (proposed) or columns on `leads`? Reuse the lead's `companyName`/`address` as a starting value?
 6. **PDF renderer (Q6).** Headless Chromium, a PDF library or an external service? Branding (logo, fonts)? ES only or ES and EN?
 7b. **Signature validation depth (Q7b).** Is structure/integrity verification enough for v1, or must GDW validate the certificate chain? **[VERIFICAR]** the advanced vs qualified level of a software-held FNMT certificate.
-8. **RBAC (Q8).** Can a Seller see the fiscal data or PDFs of their own clients, or status only (proposed)? Should Viewer see the status?
 10. **Trigger edge cases (Q10).** If a lead returns to `Cliente` after an earlier package, propose a new package or reuse the previous one? Should a bulk change to `Cliente` create several proposals?
 11. **Email text (Q11).** Who writes the email subject/body, in which languages, and which mailbox sends it (`ociel@`)? Is the notice the body or an attachment?
 12. **Legal agent workflow (Q12).** How is template and rules approval recorded (name, date, version) so the system can enforce the gate?
 13. **EU company without a valid VAT (Q13).** Treated as a private individual for VAT; should the consumer extras also apply, or only the VAT treatment? How often must a VIES result be re-checked (Q13b)?
-14. **Invoicing tool and numbering (Q14).** Which external Verifactu-ready tool? Which numbering series and format, and who owns the series (GDW or the tool)?
-15. **Client acceptance mechanism (Q15).** For the art. 28 agreement and terms: counter-signature, click-accept with a log, or email acceptance? One default or by document?
-16. **ROI (Q16).** Does Ociel plan to register in the ROI (modelo 036)? Until then EU reverse-charge clients stay blocked; is "blocked" acceptable or should GDW offer an alternative flow?
+14. **Invoicing tool and numbering (Q14), OPEN.** Ociel is researching the tool (examples: Holded, Quipu; no recommendation; deadline before 6 Oct 2028). Which numbering series and format, and who owns the series (GDW or the tool)?
 17. **Non-EU private individuals (Q17).** What does "manual review" mean in practice (who decides, which template)?
 
 Until answered: no work starts; Correo, leads and the audit log stay as they are.

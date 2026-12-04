@@ -154,7 +154,7 @@ Ejecutar VIES para todo VAT de la UE antes de elegir el tratamiento. Guardar el 
 Si GDW emite facturas, es un **sistema informático de facturación** según el RD 1007/2023. El plazo se aplazó por el **RDL 43/2026** a **antes del 6 oct 2028**. Requisitos: **facturas inmutables** (correcciones solo mediante **facturas rectificativas**), **registro encadenado por hash**, **código QR** y la **leyenda VERI*FACTU**.
 
 - **Diseñar ya:** datos de factura y numeración inmutables, rectificativas como única vía de corrección, serie monótona sin huecos y guardar el hash del registro anterior para poder añadir la cadena después.
-- **v1 recomendada:** GDW **prepara los datos de la factura**; **la factura se emite con una herramienta externa compatible con Verifactu** (Q14). GDW guarda el PDF/número emitido como referencia, no como registro legal.
+- **v1 recomendada:** GDW **prepara los datos de la factura**; **la factura se emite con una herramienta externa compatible con Verifactu** (Q14, sigue abierta). GDW guarda el PDF/número emitido como referencia, no como registro legal. Ociel investigará la herramienta; solo ejemplos, **sin recomendación**: Holded, Quipu. El plazo es **antes del 6 oct 2028**.
 - **Fase futura:** Verifactu nativo (registro, cadena de hash, QR, leyenda) con su propia spec.
 - **TicketBAI no aplica** (solo País Vasco).
 
@@ -178,7 +178,7 @@ Hoy `leads` tiene `companyName`, `address`, `postalCode`, `city`, `province` (da
 
 Opción A (propuesta): una **tabla aparte** `client_fiscal_data`, una fila por lead (`lead_id` único, FK), con los campos de arriba, `vies_status`, `vies_checked_at`, `vies_proof_path`, `updated_by`, `updated_at`. Motivos: aísla datos sensibles, RLS más estricta que la de `leads` (toda la fila de `leads` la leen todos los roles) y los listados no los arrastran.
 
-Opción B: columnas en `leads`. Más simple, pero expone los datos fiscales a todo rol que lea el lead y amplía exportaciones y el alcance del asistente de IA. Q4 se lo pregunta a Ociel.
+Opción B: columnas en `leads`. Más simple, pero expone los datos fiscales a todo rol que lea el lead y amplía exportaciones y el alcance del asistente de IA. **Decidido (Q4, 2026-12-04): Opción A**, una tabla aparte `client_fiscal_data` ligada al lead (FK `lead_id`); `leads` no se modifica.
 
 En cualquier caso:
 
@@ -231,7 +231,7 @@ Un **prestador cualificado de firma remota**, o un proveedor de firma (**Signatu
 | Carta IRPF 7 % | **Acuse** (el pagador debe conservarla firmada) | El acuse o la prueba de entrega |
 | Facturas | Nada; firma opcional | Número y hash |
 
-El mecanismo de aceptación por documento es Q15.
+**Decidido (Q15, 2026-12-04):** la aceptación del contrato de encargado (art. 28) y de las condiciones es un clic **«Estoy de acuerdo»** con un **registro de evidencias**: marca de tiempo, versión y hash del documento, IP, user agent y email. El agente legal confirma que es uno de los mecanismos válidos. El cliente abre desde el email un enlace de un solo uso y con caducidad (sin cuenta en GDW), ve el documento exacto y hace clic; el registro es solo de añadir.
 
 ## 9. Entrega (Correo, sin envío automático)
 
@@ -246,7 +246,7 @@ El mecanismo de aceptación por documento es Q15.
 | Acción | Admin | Seller | Viewer |
 | --- | --- | --- | --- |
 | Ver el **estado** del paquete en el lead (estado, tipos de documento) | Sí | Solo en sus leads | Sí (solo lectura) |
-| Ver documentos, datos de factura o datos fiscales (PDF, NIF/CIF/VAT, dirección, prueba VIES) | Sí | **No** (propuesto; Q8) | **No** (propuesto; Q8) |
+| Ver documentos, datos de factura o datos fiscales (PDF, NIF/CIF/VAT, dirección, prueba VIES) | Sí | **No** (decidido; Q8) | **No** (decidido; Q8) |
 | Editar datos fiscales, casilla de encargado, ajuste ROI | Sí | No | No |
 | Ajustar el conjunto de documentos | Sí | No | No |
 | **Aprobar** | **Sí** | No | No |
@@ -297,17 +297,17 @@ Cada fase es una PR pequeña con tests; toda migración se aplica a mano antes d
 | Fase | Alcance | Depende de | Criterios de aceptación |
 | --- | --- | --- | --- |
 | **L0** | Solo docs (esta spec y el enlace en `GDW_context`). | — | Spec revisada por Ociel; preguntas abiertas respondidas o aplazadas; sin código ni migración en la PR. |
-| **L1** | Datos fiscales: migración (tabla según Q4), tipo de dominio, validación por tipo de cliente, UI de edición Admin, auditoría por nombres de campo, exclusión de exportaciones/IA. | L0, Q4 | Campos obligatorios exigidos por tipo de cliente (sección 6); un no-Admin no puede leerlos ni escribirlos (tests de API y RLS); la auditoría muestra nombres de campo, nunca valores; el particular no UE queda marcado para revisión manual. |
+| **L1** | Datos fiscales: migración (tabla `client_fiscal_data`, `leads` sin tocar), tipo de dominio, validación por tipo de cliente, UI de edición Admin, auditoría por nombres de campo, exclusión de exportaciones/IA. | L0 | Campos obligatorios exigidos por tipo de cliente (sección 6); `leads` no recibe columnas nuevas; un no-Admin no puede leerlos ni escribirlos (tests de API y RLS); la auditoría muestra nombres de campo, nunca valores; el particular no UE queda marcado para revisión manual. |
 | **L2** | **Validación VIES y ajuste ROI:** consulta VIES con prueba y fecha guardadas; ajuste `legal.roi_registered` (apagado por defecto). | L1 | Un VAT válido guarda la prueba (hash, fecha) en el bucket privado; VIES caído deja el caso sin resolver, nunca «válido»; con ROI apagado el caso de inversión del sujeto pasivo queda **bloqueado** (test); `legal.vies_checked` no lleva cuerpo de respuesta. |
 | **L3** | **Paquetes y reglas:** `legal_packages`, máquina de estados, propuesta al pasar a `Cliente`, reglas como config versionada (matriz de la sección 4), **casilla de encargado**, redacción art. 13 vs 14 según `leads.source`, aviso en el lead. | L1, L2 | Pasar a `Cliente` crea un paquete `proposed` con el conjunto de la matriz; nada se genera ni envía; variante art. 14 para referido/plataforma; contrato de encargado solo si casilla = sí; extras de consumidor solo para particulares ES; carta IRPF solo para empresa/autónomo ES y nunca desde 2029; una segunda transición no duplica; Seller/Viewer ven solo el estado. |
 | **L4** | Puerta de aprobación: endpoint de aprobar solo Admin, lista de datos pendientes y casilla, `legal.package_approved`. | L3 | Un no-Admin recibe 403; la aprobación se bloquea mientras falten datos, la casilla esté sin responder o el caso esté bloqueado; ningún endpoint genera desde `proposed`; la entrada de auditoría no tiene contenido. |
 | **L5** | Plantillas y generación de **PDF finales**: plantillas versionadas con `approved_by_legal`, render, bucket privado + RLS, `legal_documents`, descarga con URL firmada, auditoría. | L4, Q6, revisión legal | Una plantilla sin revisar se niega a generar; todo marcador rellenado o la generación falla; PDF en privado y ligado al lead; `sha256` registrado; regenerar sustituye, nunca sobrescribe; el bucket no es legible públicamente (test). |
 | **L6** | **Subida y verificación de PDF firmados:** Admin sube los firmados; verificar firma presente y contenido coincidente; `legal.document_signed` / `legal.signature_rejected`; sin manejo de certificados. | L5 | Un PDF sin firma o alterado se rechaza; una copia PAdES del PDF generado se acepta y se guarda en privado; se conserva el original; el paquete pasa a `signed` solo cuando todos los documentos requeridos verifican; nunca se sube ni guarda certificado, clave ni contraseña (punto de revisión). |
-| **L7** | Entrega por Correo y acuses: «Preparar email» crea un borrador solo desde PDF firmados verificados; «Marcar como enviado»; prueba de entrega guardada; registro de aceptación del cliente según Q15; `legal.draft_created`, `legal.document_sent`, `legal.acceptance_recorded`. | L6, Q15 | No se envía sin que Ociel pulse Enviar en Correo (test de que ninguna ruta llama al envío de Resend); borrador rechazado si falta un PDF firmado requerido; `sent` solo por acción de Admin; referencia al log de Resend guardada; la auditoría guarda ids y recuentos. |
-| **L8** | **Datos de factura inmutables:** `invoice_data` con serie de numeración, rectificativas, encadenado por hash de registros, tratamiento por tipo de cliente, exportación a la herramienta externa compatible con Verifactu. | L1, L2, Q14 | Imposible UPDATE o DELETE sobre registros emitidos (test); una corrección crea un registro rectificativo; numeración monótona y sin huecos; cada factura lleva los campos del art. 6 RD 1619/2012; el texto de tratamiento coincide con la sección 5 para cada tipo; `invoice.data_prepared` / `invoice.exported` auditados sin importes ni identificadores fiscales. |
+| **L7** | Entrega por Correo y acuses: «Preparar email» crea un borrador solo desde PDF firmados verificados; «Marcar como enviado»; prueba de entrega guardada; aceptación del cliente por clic «Estoy de acuerdo» con registro de evidencias; `legal.draft_created`, `legal.document_sent`, `legal.acceptance_recorded`. | L6 | No se envía sin que Ociel pulse Enviar en Correo (test de que ninguna ruta llama al envío de Resend); borrador rechazado si falta un PDF firmado requerido; el enlace de aceptación es de un solo uso y con caducidad y guarda marca de tiempo, versión y hash del documento, IP, user agent y email en un registro solo de añadir (sin UPDATE/DELETE); una versión nueva del documento exige nueva aceptación; `sent` solo por acción de Admin; referencia al log de Resend guardada; la auditoría guarda ids y recuentos. |
+| **L8** | **Datos de factura inmutables:** `invoice_data` con serie de numeración, rectificativas, encadenado por hash de registros, tratamiento por tipo de cliente, exportación a la herramienta externa compatible con Verifactu. | L1, L2; Q14 (elección de herramienta) antes de exportar | Imposible UPDATE o DELETE sobre registros emitidos (test); una corrección crea un registro rectificativo; numeración monótona y sin huecos; cada factura lleva los campos del art. 6 RD 1619/2012; el texto de tratamiento coincide con la sección 5 para cada tipo; `invoice.data_prepared` / `invoice.exported` auditados sin importes ni identificadores fiscales. |
 | **L9** | Retención: `retain_until`, bloquear y luego borrar, gancho en el job de retención, auditoría por tipo y recuento. | L5, L8 | Los plazos coinciden con la sección 11; los documentos dentro de un plazo sobreviven a la purga del lead según lo indicado; borrados auditados sin contenido. |
 | **L10** | E2E (Admin, Seller, Viewer), accesibilidad, i18n ES/EN, actualizar el estado en los docs. | L1–L9 | Matriz de roles verificada de extremo a extremo; docs pasados de «propuesto» a implementado. |
-| **Lx** | **Futuro:** Verifactu nativo (registro, cadena de hash, QR, leyenda) antes del **6 oct 2028**; firma remota o por proveedor (Signaturit/DocuSign) con aprobación por firma; validación de la cadena del certificado; entrega por portal del cliente; tipo del 15 % desde 2029. | Decisiones Q7b, Q14 | Cada una con su spec. |
+| **Lx** | **Futuro:** Verifactu nativo (registro, cadena de hash, QR, leyenda) antes del **6 oct 2028**; firma remota o por proveedor (Signaturit/DocuSign) con aprobación por firma; validación de la cadena del certificado; entrega por portal del cliente; tipo del 15 % desde 2029. | Decisiones Q7b, Q14 (antes del **6 oct 2028**) | Cada una con su spec. |
 
 ## 15. Criterios de aceptación (v1, global)
 
@@ -317,8 +317,10 @@ Cada fase es una PR pequeña con tests; toda migración se aplica a mano antes d
 4. El conjunto sigue la matriz de la sección 4; el origen solo cambia la redacción del art. 14; el contrato de encargado aparece solo cuando la casilla es sí.
 5. El caso UE con VIES válido está bloqueado mientras el ajuste ROI esté apagado; se guardan la prueba VIES y su fecha.
 6. Los documentos son finales, están en un bucket privado, ligados al lead, inmutables y versionados; las copias firmadas se verifican antes de crear cualquier borrador; no se guarda ningún certificado.
-7. Los datos de factura son inmutables, se corrigen solo con registros rectificativos y son exportables a una herramienta externa.
-8. Cada paso produce un evento de auditoría `entidad.verbo` sin contenido de documento, sin NIF/CIF/VAT y sin direcciones.
+7. Los datos fiscales viven solo en `client_fiscal_data` (FK al lead); `leads` no cambia; solo Admin puede leerlos o ver los PDF.
+8. La aceptación del cliente del contrato del art. 28 y de las condiciones es un clic registrado con registro de evidencias; los casos UE con inversión del sujeto pasivo siguen bloqueados.
+9. Los datos de factura son inmutables, se corrigen solo con registros rectificativos y son exportables a una herramienta externa.
+10. Cada paso produce un evento de auditoría `entidad.verbo` sin contenido de documento, sin NIF/CIF/VAT y sin direcciones.
 
 ## 16. Decisiones y preguntas abiertas
 
@@ -330,20 +332,26 @@ Cada fase es una PR pequeña con tests; toda migración se aplica a mano antes d
 - **Q7. Firma.** Sección 8: firma local por lotes con AutoFirma, PDF firmados subidos y verificados, certificado nunca guardado; firma remota o por proveedor como opción futura.
 - **Q9. Retención.** Sección 11.
 
+### Decisiones de Ociel (2026-12-04)
+
+- **Q16. ROI.** Los clientes UE con inversión del sujeto pasivo **siguen bloqueados**: por ahora no se prevé el alta en el ROI. El ajuste `legal.roi_registered` sigue apagado; GDW no ofrece flujo alternativo.
+- **Q4. Ubicación de los datos fiscales.** Una tabla aparte **`client_fiscal_data`** ligada al lead (FK `lead_id`). `leads` **no se modifica**. Si `companyName`/`address` del lead pueden precargarla sigue abierto (Q4b).
+- **Q8. RBAC.** Seller y Viewer **no pueden** ver datos fiscales ni PDF por ahora; **solo Admin**. Siguen viendo el estado del paquete (estado y tipos de documento). Se revisa más adelante si Ociel quiere otra cosa.
+- **Q15. Aceptación del cliente.** Clic **«Estoy de acuerdo»** con registro de evidencias (marca de tiempo, versión y hash del documento, IP, user agent, email) para el contrato del art. 28 y las condiciones; uno de los mecanismos válidos según el agente legal (sección 8).
+- **Q14 sigue abierta.** Ociel investigará la herramienta externa compatible con Verifactu (ejemplos: Holded, Quipu; sin recomendación). Plazo: antes del 6 oct 2028.
+
 ### Preguntas abiertas
 
+4b. **Precarga (Q4b).** ¿Pueden `companyName`/`address` del lead precargar los datos fiscales como valor inicial?
+
 3. **Valores de origen (Q3).** ¿Qué valores de `source` cuentan como «referido» o «plataforma» (redacción art. 14)? ¿Lista normalizada o texto libre? ¿Qué hacer con un `source` nulo (propuesta: art. 13 y marcar)?
-4. **Ubicación de los datos fiscales (Q4).** ¿Tabla aparte `client_fiscal_data` (propuesta) o columnas en `leads`? ¿Reutilizar `companyName`/`address` del lead como valor inicial?
 6. **Motor de PDF (Q6).** ¿Chromium headless, una librería de PDF o un servicio externo? ¿Marca (logo, tipografías)? ¿Solo ES o ES y EN?
 7b. **Profundidad de la validación de firma (Q7b).** ¿Basta la verificación de estructura/integridad en v1 o GDW debe validar la cadena del certificado? **[VERIFICAR]** el nivel avanzada vs cualificada de un certificado FNMT en software.
-8. **RBAC (Q8).** ¿Puede un Seller ver los datos fiscales o los PDF de sus propios clientes, o solo el estado (propuesta)? ¿Debe el Viewer ver el estado?
 10. **Casos límite del disparador (Q10).** Si un lead vuelve a `Cliente` tras un paquete anterior, ¿se propone uno nuevo o se reutiliza el previo? ¿Un cambio masivo a `Cliente` debe crear varias propuestas?
 11. **Texto del email (Q11).** ¿Quién redacta asunto y cuerpo, en qué idiomas y qué buzón lo envía (`ociel@`)? ¿El aviso va en el cuerpo o como adjunto?
 12. **Flujo con el agente legal (Q12).** ¿Cómo se registra la aprobación de plantillas y reglas (nombre, fecha, versión) para que el sistema pueda exigir la puerta?
 13. **Empresa UE sin VAT válido (Q13).** Se trata como particular a efectos de IVA; ¿deben aplicar también los extras de consumidor o solo el tratamiento de IVA? ¿Cada cuánto hay que revalidar un resultado VIES (Q13b)?
-14. **Herramienta de facturación y numeración (Q14).** ¿Qué herramienta externa compatible con Verifactu? ¿Qué serie y formato de numeración, y quién es dueño de la serie (GDW o la herramienta)?
-15. **Mecanismo de aceptación del cliente (Q15).** Para el contrato de encargado y las condiciones: ¿contrafirma, clic con registro o aceptación por email? ¿Uno por defecto o por documento?
-16. **ROI (Q16).** ¿Piensa Ociel darse de alta en el ROI (modelo 036)? Hasta entonces los clientes UE con inversión del sujeto pasivo quedan bloqueados; ¿vale «bloqueado» o GDW debe ofrecer un flujo alternativo?
+14. **Herramienta de facturación y numeración (Q14), ABIERTA.** Ociel está investigando la herramienta (ejemplos: Holded, Quipu; sin recomendación; plazo antes del 6 oct 2028). ¿Qué serie y formato de numeración, y quién es dueño de la serie (GDW o la herramienta)?
 17. **Particulares no UE (Q17).** ¿Qué significa en la práctica «revisión manual» (quién decide, con qué plantilla)?
 
 Hasta que se responda: no empieza ningún trabajo; Correo, leads y el registro de auditoría siguen como están.
