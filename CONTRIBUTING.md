@@ -116,7 +116,7 @@ Testing conventions (details in [`TESTING.md`](./TESTING.md)):
 ## 7. Secrets policy (hard rule)
 
 - **Never** commit `.env.local`, real API keys, tokens, passwords, or `data/settings.local.json` overrides (both are gitignored — keep it that way).
-- UI overrides written from Settings live in gitignored `data/settings.local.json`; APIs never return full secrets (masked previews only).
+- UI overrides written from Settings live in gitignored `data/settings.local.json`; APIs never return full secrets (masked previews only). In production (`NODE_ENV=production` or `VERCEL_ENV`) that file's API keys are ignored: use env vars.
 - Before pushing, check: `git status --short` and `git diff --cached --name-only`.
 - If you leak a secret: rotate it immediately, then tell a maintainer — do not just delete it in a follow-up commit (history keeps it).
 

@@ -29,10 +29,12 @@ export function SecretField({
   onChange,
   placeholder,
   disabled = false,
+  readOnlyHint,
 }: {
   id: string;
   label: string;
   hint?: string;
+  readOnlyHint?: string;
   field: MaskedField;
   value: string;
   onChange: (value: string) => void;
@@ -41,6 +43,28 @@ export function SecretField({
 }) {
   const t = useTranslations("settings");
   const sourceLabel = useSourceLabel();
+  if (readOnlyHint) {
+    return (
+      <div>
+        <label
+          htmlFor={id}
+          className="mb-1 block text-[11px] font-medium text-(--muted-fg)"
+        >
+          {label}
+        </label>
+        <Input
+          id={id}
+          type="password"
+          readOnly
+          disabled
+          autoComplete="off"
+          value={field.configured ? "••••••••••••" : ""}
+          placeholder={field.configured ? undefined : t("notConfigured")}
+        />
+        <p className="mt-1 text-[11px] text-(--muted-fg)">{readOnlyHint}</p>
+      </div>
+    );
+  }
   return (
     <div>
       <label

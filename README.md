@@ -27,6 +27,8 @@ Open [http://localhost:3000/leads](http://localhost:3000/leads). The app syncs o
 
 A passwordless visitor session shows the real UI with fictional leads only. It is **off unless** `DEMO_MODE_ENABLED` is `true` or `1`, and it also needs `DEMO_SESSION_SECRET` (16+ characters). Then the login page shows **Entrar como visitante**. The signed cookie lasts 4 hours, never reads or writes Supabase, and blocks settings, automations, team, ingest, email, and live AI. Set `DEMO_MODE_ENABLED=false` (or unset it) to turn the button off without a code change. The live demo is active at [https://workspace.galladev.com/login](https://workspace.galladev.com/login). The same page also shows a public **¿Qué es? / What is it?** section: text and screenshots, no session, alongside the visitor button. The section follows the login locale (ES/EN). Details: [operations guide](./docs/04-operations-user-guide/GDW_context.md) and [what-it-is.md](./docs/02-roadmap-delivery/what-it-is.md).
 
+**AI and SerpAPI keys in production.** When `NODE_ENV=production` or `VERCEL_ENV` is set, the AI and SerpAPI API keys come only from server environment variables (`GROQ_API_KEY` / `AI_API_KEY`, `SERPAPI_API_KEY` / `SERP_API_KEY`). Keys in `data/settings.local.json` are ignored, never written, and `PATCH /api/settings` answers `400` with code `SECRETS_MANAGED_BY_ENV` if the body includes an `apiKey`. Settings shows those fields read-only. Provider and model stay editable. Outside Vercel you can opt out with `SETTINGS_SECRETS_FROM_FILE=true`. Local development is unchanged.
+
 Minimal config:
 
 ```dotenv

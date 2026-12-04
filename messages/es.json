@@ -481,6 +481,7 @@
     "loadError": "No se pudo cargar Settings",
     "adminOnlyChange": "Solo un administrador puede cambiar la configuración. Puedes consultar el estado de las integraciones.",
     "secretsInfo": "Secretos solo en el servidor. Los valores se mezclan desde .env.local (arranque) y data/settings.local.json (cambios de esta pantalla). El navegador solo ve si está configurado y las últimas 4 caracteres.",
+    "secretsManagedByEnv": "Se gestiona con variables de entorno en el servidor ({vars})",
     "authDisabled": "Auth desactivado (local)",
     "active": "Activa",
     "apiKey": "API key",
