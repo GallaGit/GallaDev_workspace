@@ -69,6 +69,7 @@ export interface MaskedField {
 
 export interface PublicSettings {
   authDisabled: boolean;
+  secretsManagedByEnv: boolean;
   ai: {
     configured: boolean;
     provider: string;
