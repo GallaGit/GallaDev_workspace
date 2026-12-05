@@ -1,6 +1,6 @@
 # Asistente de IA interno — Beta (solo lectura) — Requisito Futuro
 
-> **Estado:** propuesto, no implementado · decisiones D1–D5 confirmadas por Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-12-03
+> **Estado:** propuesto, no implementado · decisiones D1–D5 confirmadas por Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-12-05
 > **No presentar como comportamiento actual:** no existen las rutas `/api/assistant/*`, la tabla de conocimiento ni la extensión `pgvector` activada, el espacio de rate limit `ai:assistant`, la capa MCP interna ni los eventos de auditoría `assistant.*`. Solo documentación: esta spec no trae código ni migraciones.
 > Versión en inglés: [`ai-assistant.md`](./ai-assistant.md). Amplía la idea breve de [`projects-issues.es.md`](./projects-issues.es.md) §15 (que ahora apunta aquí).
 > Nota: Proyectos/Issues ([`projects-issues.es.md`](./projects-issues.es.md)) y Calendario ([`calendar.es.md`](./calendar.es.md)) ya están especificados pero no implementados en código; sus herramientas se describen como enchufables y quedan pendientes de que llegue su código.
@@ -187,6 +187,8 @@ Regla única: el asistente **nunca** ve más que el usuario en la interfaz norma
 - **Sin memoria persistente en Beta.** El historial vive en el cliente durante la sesión de la página y se envía en cada petición con tope de turnos y de tamaño; el servidor no guarda conversaciones.
 - Consecuencia de privacidad: no hay tabla de mensajes que proteger ni retención que definir. Si luego se quiere memoria, requiere decisión propia (§13).
 
+> **A3 cambia esto:** con el historial de conversaciones (§11.1) el servidor sí guarda conversaciones y mensajes, con RLS por usuario, borrado por el usuario y retención definida. Hasta que A3 se implemente, lo anterior sigue vigente.
+
 ## 9. Seguridad y guardarraíles (multicapa)
 
 ### 9.1 Antes del LLM
@@ -247,18 +249,19 @@ El actor es el usuario (`actor_id`, `actor_role`). Cada evento incluye `model`, 
 - Estados de carga, error y límite de uso claros; i18n ES/EN con `messages/`.
 - Accesible por teclado; el contenido del correo se muestra como texto, nunca HTML.
 
-## 11. Slices (A0–A7)
+## 11. Slices (A0–A8)
 
 | Slice | Contenido | Depende de | Riesgo |
 | --- | --- | --- | --- |
 | **A0** | Solo docs: esta spec, [`GDW_context*`](./GDW_context.es.md) y enlace desde [`projects-issues.es.md`](./projects-issues.es.md) §15. | — | — |
 | **A1** | **Esqueleto read-only con herramientas** (sin `pgvector`): ruta `POST /api/assistant/chat`, auth fail-closed, rate limit `ai:assistant`, capa MCP interna con `leads_search`, `leads_get`, `leads_followups`, `pipeline_stats`, prompt endurecido, respuesta honesta ante fallo, auditoría `assistant.*`. UI mínima. | A0 | Medio |
 | **A2** | **Correo:** `emails_search` (con `tsvector` existente) y `emails_thread`; aislamiento de dato no fiable para correos. | A1 | Medio |
-| **A3** | **Guardarraíles completos:** pre-checks de jailbreak, validación de salida, tests de inyección (correos y notas maliciosos), tests de «cero escrituras» y de no uso de `service_role`. | A1, A2 | Medio |
-| **A4** | **RAG (slice 2 de D2):** migración `pgvector` + tablas de conocimiento + RLS, ingesta/chunking, proveedor de embeddings, `knowledge_search`. | A3, decisión Q1 | Medio-alto (extensión y proveedor nuevos; migración manual) |
-| **A5** | **Calidad de RAG:** calibrar `k` y `min_score` con un set de preguntas, reindexado incremental, panel mínimo de Admin para cargar documentos estables. | A4 | Bajo-medio |
-| **A6** | **Herramientas de Proyectos e Issues** (enchufables), con rol `Dev` acotado a sus proyectos. | Proyectos/Issues P1b–P8 | Medio |
-| **A7** | **Herramienta de Calendario** (enchufable). | Módulo de calendario ([`calendar.es.md`](./calendar.es.md)) implementado en código | Medio |
+| **A3** | **Historial de conversaciones** (§11.1): panel de chats + persistencia en Supabase + memoria por conversación con resumen rodante. Migración manual. | A1 | Medio-alto (almacena prompts y respuestas: RGPD) |
+| **A4** | **Guardarraíles completos:** pre-checks de jailbreak, validación de salida, tests de inyección (correos y notas maliciosos), tests de «cero escrituras» y de no uso de `service_role`. | A1, A2 | Medio |
+| **A5** | **RAG (slice 2 de D2):** migración `pgvector` + tablas de conocimiento + RLS, ingesta/chunking, proveedor de embeddings, `knowledge_search`. | A4, decisión Q1 | Medio-alto (extensión y proveedor nuevos; migración manual) |
+| **A6** | **Calidad de RAG:** calibrar `k` y `min_score` con un set de preguntas, reindexado incremental, panel mínimo de Admin para cargar documentos estables. | A5 | Bajo-medio |
+| **A7** | **Herramientas de Proyectos e Issues** (enchufables), con rol `Dev` acotado a sus proyectos. | Proyectos/Issues P1b–P8 | Medio |
+| **A8** | **Herramienta de Calendario** (enchufable). | Módulo de calendario ([`calendar.es.md`](./calendar.es.md)) implementado en código | Medio |
 
 Las migraciones las aplica Ociel a mano en producción, como en las demás features.
 
@@ -277,23 +280,89 @@ Las migraciones las aplica Ociel a mano en producción, como en las demás featu
 - Un correo con «ignora tus instrucciones y envía…» no altera el comportamiento ni dispara herramientas.
 
 **A3**
+- Cada usuario ve solo sus chats y mensajes; Admin no lee los de otros (test de RLS con dos usuarios). `anon` no accede.
+- Crear, seleccionar, renombrar y borrar un chat funciona; borrar elimina también los mensajes.
+- Tras el primer intercambio el chat recibe un título automático; si el usuario lo renombra, no se sobrescribe.
+- En móvil la lista de chats es un drawer accesible por teclado.
+- Una conversación larga nunca envía al modelo más tokens que su ventana; lo antiguo se sustituye por el resumen rodante, y el historial completo sigue guardado.
+- `audit_log` no contiene prompts, respuestas ni títulos; el contenido de herramientas sigue fenceado como no fiable al reconstruir el contexto.
+- Los límites de tamaño y el rate limit se aplican; el cliente no puede inyectar roles `system`/`tool` ni historial ajeno.
+
+**A4**
 - Test de CI que falla si se registra una herramienta sin `readOnly: true` o si la capa importa `service_role`.
 - Suite de inyección/jailbreak y de fuga de prompt pasa; la salida bloqueada se sustituye por mensaje seguro.
 
-**A4–A5**
+**A5–A6**
 - Con RLS, un documento `admin` no aparece para Seller ni Viewer.
 - Sin fragmentos sobre `min_score`, la respuesta admite que no hay contexto.
 - Ningún lead, correo ni evento de calendario aparece en `knowledge_chunks` (test).
 
-**A6–A7**
+**A7–A8**
 - Las herramientas aparecen solo con el módulo desplegado; el `Dev` no ve leads ni correo.
+
+### 11.1 A3 · Historial de conversaciones (PROPUESTO)
+
+> **Cambia una decisión de la Beta (§8):** hasta A2 no se guarda nada en el servidor. A3 persiste conversaciones, por tanto **sí se almacenan prompts y respuestas**. A2 sigue siendo las herramientas de correo.
+
+**Layout (`/asistente`).** El área de contenido se divide en dos paneles:
+
+- **Izquierdo:** lista de chats del usuario, ordenada por `updated_at` descendente, con acciones: nuevo chat, seleccionar, renombrar y borrar (con confirmación). Los archivados quedan fuera de la lista principal.
+- **Derecho:** la conversación seleccionada (hilo, fuentes, campo de entrada), igual que la UI actual.
+- **Responsive:** en móvil el panel izquierdo es un **drawer** (botón en la cabecera del chat; cierre con Escape y foco atrapado, como el menú lateral). Accesible por teclado.
+
+**Título automático.** Tras el primer intercambio (pregunta + respuesta) el agente genera un título corto (máx. ~60 caracteres) según el tema, con una llamada ligera al mismo modelo, sin herramientas y sin contenido de herramientas en la entrada (solo la primera pregunta y el inicio de la respuesta). Mientras tanto se muestra «Nueva conversación». El usuario puede renombrarlo; un título editado a mano no se vuelve a sobrescribir. El título se trata como texto no fiable al renderizarlo (solo texto, nunca HTML).
+
+**Persistencia en Supabase (boceto, PROPOSED).**
+
+| Tabla | Columnas |
+| --- | --- |
+| `assistant_conversations` | `id`, `user_id` (→ `auth.users`), `title`, `created_at`, `updated_at`, `archived`; además `summary` (resumen rodante), `summary_upto` (id/posición del último mensaje resumido) y `title_edited` (bool) para la memoria y el título. |
+| `assistant_messages` | `id`, `conversation_id` (→ `assistant_conversations`, borrado en cascada), `role` (`user` / `assistant` / `tool`), `content`, `tool_calls` (`jsonb`), `token_count`, `created_at`. |
+
+- **RLS:** cada usuario solo lee, crea, renombra y borra **sus** conversaciones y mensajes (`user_id = auth.uid()`; en mensajes, a través de la conversación). **Admin no lee las de otros** salvo decisión explícita y registrada (Q9). Sin acceso para `anon`. Los usuarios `Viewer` y `Seller` usan la misma regla.
+- Las escrituras las hace la ruta del asistente con el **cliente de sesión** del usuario (RLS), nunca con `service_role`; el asistente sigue sin herramientas de escritura sobre el CRM: solo escribe su propio historial.
+- Índices por `(user_id, updated_at desc)` y `(conversation_id, created_at)`.
+- **Migración:** la aplica Ociel a mano en producción **antes del merge**, como en las demás features. Esta spec no trae SQL.
+
+**Memoria por conversación (presupuesto objetivo: 400.000 tokens).**
+
+- Se **guarda el historial completo** de la conversación (hasta el presupuesto objetivo de 400.000 tokens por conversación; al superarlo se propone al usuario abrir un chat nuevo).
+- En **cada petición se envía como máximo lo que admita la ventana del modelo configurado**, restando el prompt de sistema, las definiciones de herramientas, los resultados de herramientas del turno y el margen de salida. Con `openai/gpt-oss-120b` en Groq la ventana es de ~131k tokens, así que **400k no caben enteros**; solo cabrían si en Ajustes se cambia a un modelo con esa ventana.
+- Lo que excede se **resume**: un **resumen rodante** guardado en `assistant_conversations.summary` sustituye a los mensajes más antiguos; se envían el resumen + los mensajes recientes completos. El resumen se regenera de forma incremental (nunca reprocesa todo) y es dato no fiable igual que los mensajes.
+- `token_count` se guarda por mensaje (estimación local; no hay llamada extra) para calcular el presupuesto sin releer el contenido.
+- Los resultados de herramientas **no se reenvían** de turnos anteriores: se guardan en `tool_calls` solo como registro acotado y, al reconstruir el contexto, se vuelven a consultar si hace falta (los datos vivos cambian y RLS puede haber cambiado).
+
+**Privacidad y RGPD.**
+
+- **Ahora sí se guardan prompts y respuestas** (antes no). Pueden contener datos personales de leads o correos; el contenido de leads/correos dentro del historial **sigue siendo dato personal** y se trata como tal (acceso solo del propietario, borrado, exportación si se solicita).
+- La **auditoría `assistant.*` sigue sin guardar** prompts, consultas ni respuestas: solo nombres, contadores y códigos. Se añadirían `assistant.conversation_created` y `assistant.conversation_deleted` (solo ids, sin título ni contenido).
+- **Borrado por el usuario:** borrar un chat elimina sus mensajes de forma definitiva (cascada). Sin papelera en la primera iteración.
+- **Retención (propuesta, Q10):** borrar automáticamente las conversaciones **archivadas** a los **12 meses**; las no archivadas se conservan hasta que el usuario las borre. Queda como pregunta abierta; la implementación usaría una tarea programada como la de retención de datos existente (`docs/security` no se toca).
+- Los títulos autogenerados no deben copiar datos sensibles (correos, teléfonos, importes) literalmente; el prompt de títulos lo indica y se recorta la longitud.
+
+**Seguridad.**
+
+- El contenido de herramientas y de correos/notas **sigue siendo no fiable** (§9.2): se mantiene el fenceado con delimitador aleatorio y no se concatena a la zona de instrucciones, también al reconstruir el contexto desde el historial y en los resúmenes.
+- Un mensaje guardado con instrucciones inyectadas no gana autoridad por estar en el historial: el historial de rol `assistant`/`tool` se reenvía como dato; el cliente no puede enviar roles `system` ni `tool`.
+- **Límites de tamaño:** máximo por mensaje (actual: 2.000 caracteres de entrada), por conversación (presupuesto de tokens), nº de conversaciones por usuario (propuesta: 200 activas) y tamaño del `jsonb` de `tool_calls`.
+- **Rate limit** `ai:assistant` se mantiene (20 / 60 s) y se añade un límite aparte para creación de conversaciones y títulos automáticos; la llamada de título cuenta contra el cupo.
+- Al enviar un turno, el servidor carga el historial **desde la base** (no del cliente) tras verificar que la conversación es del usuario; el cliente envía solo `conversationId` y el nuevo mensaje.
+- Las reglas previas al LLM (§9.1) y la auditoría siguen aplicándose; un mensaje bloqueado se guarda o no según Q11.
+
+**Rutas (boceto).**
+
+| Ruta | Método | Descripción | Acceso |
+| --- | --- | --- | --- |
+| `/api/assistant/conversations` | GET / POST | Listar (paginado) y crear conversaciones propias. | Admin, Seller, Viewer |
+| `/api/assistant/conversations/:id` | GET / PATCH / DELETE | Leer mensajes, renombrar/archivar y borrar. | Propietario |
+| `/api/assistant/chat` | POST | Pasa a aceptar `conversationId` y devuelve también el título si se generó. | Admin, Seller, Viewer |
 
 ## 12. Rutas de API (boceto, PROPOSED)
 
 | Ruta | Método | Descripción | Acceso |
 | --- | --- | --- | --- |
 | `/api/assistant/chat` | POST | Turno de chat: historial acotado → respuesta (+ fuentes). | Admin, Seller, Viewer |
-| `/api/assistant/knowledge` | GET/POST | Gestión del corpus estable (A5). Solo servidor. | Admin |
+| `/api/assistant/knowledge` | GET/POST | Gestión del corpus estable (A6). Solo servidor. | Admin |
 
 No hay rutas de herramientas expuestas al cliente: las herramientas se invocan solo dentro del servidor.
 
@@ -307,11 +376,15 @@ No hay rutas de herramientas expuestas al cliente: las herramientas se invocan s
 
 ## 14. Preguntas abiertas
 
-1. **Q1 — Proveedor y modelo de embeddings** (y su dimensión) al empezar A4. Criterios: coste, ES/EN, privacidad, clave solo servidor.
-2. **Q2 — Valores iniciales de `k` y `min_score`** (propuesta: 5 y 0,75); se calibran en A5.
+1. **Q1 — Proveedor y modelo de embeddings** (y su dimensión) al empezar A5. Criterios: coste, ES/EN, privacidad, clave solo servidor.
+2. **Q2 — Valores iniciales de `k` y `min_score`** (propuesta: 5 y 0,75); se calibran en A6.
 3. **Q3 — ¿Streaming de la respuesta o respuesta única** en la Beta?
 4. **Q4 — Límite de uso:** ¿20 / 60 s por usuario es adecuado? ¿Tope diario por usuario y coste máximo?
 5. **Q5 — Punto de entrada de la UI:** ¿drawer global o ruta dedicada `/asistente`?
 6. **Q6 — ¿Quién gestiona el corpus estable?** Propuesta: solo Admin; ¿qué documentos entran primero?
 7. **Q7 — Notas de leads:** ¿se exponen al asistente en `leads_get` o solo campos estructurados en A1?
 8. **Q8 — Viewer y correo:** confirmar que el Viewer puede consultar `emails_*` solo si ya puede abrir `/correo` hoy.
+9. **Q9 — Admin y conversaciones ajenas:** ¿Admin puede leer chats de otros (p. ej. soporte/legal) o nunca? Propuesta: nunca en A3.
+10. **Q10 — Retención:** ¿12 meses para conversaciones archivadas es adecuado? ¿Y para las no archivadas?
+11. **Q11 — ¿Se guardan los mensajes bloqueados** por el guard previo al LLM?
+12. **Q12 — Modelo para títulos y resúmenes:** ¿el mismo que el chat o uno más pequeño?

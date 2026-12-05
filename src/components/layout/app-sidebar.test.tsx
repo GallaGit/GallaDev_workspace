@@ -79,4 +79,15 @@ describe("AppSidebar: contador de Correo", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(screen.queryByTestId("correo-unread-badge")).toBeNull();
   });
+
+  it("muestra Asistente a usuarios con sesión y lo oculta al visitante de la demo", async () => {
+    renderWithIntl(<AppSidebar />);
+    const link = await screen.findByRole("link", { name: "Asistente", hidden: true });
+    expect(link.getAttribute("href")).toBe("/asistente");
+    cleanup();
+    access.isVisitor = true;
+    renderWithIntl(<AppSidebar />);
+    await screen.findByText("WORKSPACE");
+    expect(screen.queryByRole("link", { name: "Asistente", hidden: true })).toBeNull();
+  });
 });
