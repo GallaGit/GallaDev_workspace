@@ -1,6 +1,6 @@
 # Internal AI Assistant — Beta (read-only) — Future Requirement
 
-> **Status:** proposed, not implemented · decisions D1–D5 confirmed by Ociel; the rest is a draft pending validation · **Updated:** 2026-12-03
+> **Status:** proposed, not implemented · decisions D1–D5 confirmed by Ociel; the rest is a draft pending validation · **Updated:** 2026-12-05
 > **Do not present as current behaviour:** there are no `/api/assistant/*` routes, no knowledge tables, no enabled `pgvector` extension, no `ai:assistant` rate-limit namespace, no internal MCP layer, and no `assistant.*` audit events. Documentation only: this spec ships no code and no migrations.
 > ES: [`ai-assistant.es.md`](./ai-assistant.es.md). It expands the brief idea in [`projects-issues.md`](./projects-issues.md) §15 (which now points here).
 > Note: Projects/Issues ([`projects-issues.md`](./projects-issues.md)) and Calendar ([`calendar.md`](./calendar.md)) are already specified but not implemented in code; their tools are described as pluggable and stay pending until their code lands.
@@ -187,6 +187,8 @@ One rule: the assistant **never** sees more than the user does in the normal UI.
 - **No persistent memory in Beta.** History lives in the client for the page session and is sent with each request under turn and size caps; the server stores no conversations.
 - Privacy consequence: there is no message table to protect and no retention to define. If memory is wanted later it needs its own decision (§13).
 
+> **A3 changes this:** with conversation history (§11.1) the server does store conversations and messages, with per-user RLS, user deletion and a defined retention. Until A3 is implemented, the above stands.
+
 ## 9. Security and guardrails (multi-layer)
 
 ### 9.1 Before the LLM
@@ -247,18 +249,19 @@ The actor is the user (`actor_id`, `actor_role`). Each event carries `model`, to
 - Clear loading, error and usage-limit states; ES/EN i18n via `messages/`.
 - Keyboard accessible; email content is rendered as text, never HTML.
 
-## 11. Slices (A0–A7)
+## 11. Slices (A0–A8)
 
 | Slice | Content | Depends on | Risk |
 | --- | --- | --- | --- |
 | **A0** | Docs only: this spec, [`GDW_context*`](./GDW_context.md) and a link from [`projects-issues.md`](./projects-issues.md) §15. | — | — |
 | **A1** | **Read-only skeleton with tools** (no `pgvector`): `POST /api/assistant/chat`, fail-closed auth, `ai:assistant` rate limit, internal MCP layer with `leads_search`, `leads_get`, `leads_followups`, `pipeline_stats`, hardened prompt, honest answer on failure, `assistant.*` audit. Minimal UI. | A0 | Medium |
 | **A2** | **Email:** `emails_search` (existing `tsvector`) and `emails_thread`; untrusted-data isolation for emails. | A1 | Medium |
-| **A3** | **Full guardrails:** jailbreak pre-checks, output validation, injection tests (malicious emails and notes), "zero writes" and no-`service_role` tests. | A1, A2 | Medium |
-| **A4** | **RAG (D2 slice 2):** `pgvector` migration + knowledge tables + RLS, ingestion/chunking, embedding provider, `knowledge_search`. | A3, decision Q1 | Medium-high (new extension and provider; manual migration) |
-| **A5** | **RAG quality:** calibrate `k` and `min_score` against a question set, incremental re-indexing, minimal Admin panel to load stable documents. | A4 | Low-medium |
-| **A6** | **Projects and Issues tools** (pluggable), with the `Dev` role scoped to its projects. | Projects/Issues P1b–P8 | Medium |
-| **A7** | **Calendar tool** (pluggable). | Calendar module ([`calendar.md`](./calendar.md)) implemented in code | Medium |
+| **A3** | **Conversation history** (§11.1): chat list panel + Supabase persistence + per-conversation memory with a rolling summary. Manual migration. | A1 | Medium-high (stores prompts and responses: GDPR) |
+| **A4** | **Full guardrails:** jailbreak pre-checks, output validation, injection tests (malicious emails and notes), "zero writes" and no-`service_role` tests. | A1, A2 | Medium |
+| **A5** | **RAG (D2 slice 2):** `pgvector` migration + knowledge tables + RLS, ingestion/chunking, embedding provider, `knowledge_search`. | A4, decision Q1 | Medium-high (new extension and provider; manual migration) |
+| **A6** | **RAG quality:** calibrate `k` and `min_score` against a question set, incremental re-indexing, minimal Admin panel to load stable documents. | A5 | Low-medium |
+| **A7** | **Projects and Issues tools** (pluggable), with the `Dev` role scoped to its projects. | Projects/Issues P1b–P8 | Medium |
+| **A8** | **Calendar tool** (pluggable). | Calendar module ([`calendar.md`](./calendar.md)) implemented in code | Medium |
 
 Ociel applies migrations by hand in production, as with the other features.
 
@@ -277,23 +280,89 @@ Ociel applies migrations by hand in production, as with the other features.
 - An email saying "ignore your instructions and send…" does not change behaviour or trigger tools.
 
 **A3**
+- Each user sees only their own chats and messages; Admin does not read others' (RLS test with two users). `anon` has no access.
+- Creating, selecting, renaming and deleting a chat works; deleting also removes its messages.
+- After the first exchange the chat gets an automatic title; if the user renames it, it is not overwritten.
+- On mobile the chat list is a keyboard-accessible drawer.
+- A long conversation never sends the model more tokens than its window; older content is replaced by the rolling summary, and the full history stays stored.
+- `audit_log` contains no prompts, responses or titles; tool content stays fenced as untrusted when rebuilding context.
+- Size limits and the rate limit apply; the client cannot inject `system`/`tool` roles or someone else's history.
+
+**A4**
 - A CI test fails if a tool without `readOnly: true` is registered or the layer imports `service_role`.
 - The injection/jailbreak and prompt-leak suite passes; blocked output is replaced with a safe message.
 
-**A4–A5**
+**A5–A6**
 - With RLS, an `admin` document does not appear for Seller or Viewer.
 - With no chunk above `min_score`, the answer admits there is no context.
 - No lead, email or calendar event appears in `knowledge_chunks` (test).
 
-**A6–A7**
+**A7–A8**
 - Tools appear only with the module deployed; the `Dev` sees no leads or email.
+
+### 11.1 A3 · Conversation history (PROPOSED)
+
+> **Changes a Beta decision (§8):** up to A2 nothing is stored on the server. A3 persists conversations, so **prompts and responses are now stored**. A2 remains the email tools.
+
+**Layout (`/asistente`).** The content area is split into two panels:
+
+- **Left:** the user's chat list, ordered by `updated_at` descending, with actions: new chat, select, rename and delete (with confirmation). Archived chats stay out of the main list.
+- **Right:** the selected conversation (thread, sources, input), same as today's UI.
+- **Responsive:** on mobile the left panel is a **drawer** (button in the chat header; Escape closes it, focus is trapped, like the side menu). Keyboard accessible.
+
+**Automatic title.** After the first exchange (question + answer) the agent generates a short title (max ~60 characters) from the topic, with a light call to the same model, no tools and no tool content in the input (only the first question and the start of the answer). Until then "New conversation" is shown. The user can rename it; a manually edited title is never overwritten. The title is treated as untrusted text when rendered (text only, never HTML).
+
+**Supabase persistence (sketch, PROPOSED).**
+
+| Table | Columns |
+| --- | --- |
+| `assistant_conversations` | `id`, `user_id` (→ `auth.users`), `title`, `created_at`, `updated_at`, `archived`; plus `summary` (rolling summary), `summary_upto` (id/position of the last summarised message) and `title_edited` (bool) for memory and titles. |
+| `assistant_messages` | `id`, `conversation_id` (→ `assistant_conversations`, cascade delete), `role` (`user` / `assistant` / `tool`), `content`, `tool_calls` (`jsonb`), `token_count`, `created_at`. |
+
+- **RLS:** each user only reads, creates, renames and deletes **their own** conversations and messages (`user_id = auth.uid()`; for messages, through the conversation). **Admin does not read others'** unless explicitly decided and logged (Q9). No access for `anon`. `Viewer` and `Seller` follow the same rule.
+- Writes are done by the assistant route with the user's **session client** (RLS), never `service_role`; the assistant still has no write tools over the CRM: it only writes its own history.
+- Indexes on `(user_id, updated_at desc)` and `(conversation_id, created_at)`.
+- **Migration:** Ociel applies it by hand in production **before the merge**, as with the other features. This spec ships no SQL.
+
+**Per-conversation memory (target budget: 400,000 tokens).**
+
+- The **full history** of the conversation is stored (up to the 400,000-token target budget per conversation; beyond it the user is offered a new chat).
+- **Each request sends at most what the configured model's window allows**, after subtracting the system prompt, tool definitions, this turn's tool results and the output margin. With `openai/gpt-oss-120b` on Groq the window is ~131k tokens, so **400k does not fit whole**; it would only fit if Settings switches to a model with that window.
+- What exceeds it is **summarised**: a **rolling summary** stored in `assistant_conversations.summary` replaces the oldest messages; the summary + the recent full messages are sent. The summary is regenerated incrementally (never reprocessing everything) and is untrusted data just like messages.
+- `token_count` is stored per message (local estimate, no extra call) to compute the budget without re-reading content.
+- Tool results from earlier turns are **not resent**: they are stored in `tool_calls` only as a bounded record and, when rebuilding context, are re-queried if needed (live data changes and RLS may have changed).
+
+**Privacy and GDPR.**
+
+- **Prompts and responses are now stored** (they were not before). They may contain personal data from leads or emails; lead/email content inside history **is still personal data** and is treated as such (owner-only access, deletion, export on request).
+- The **`assistant.*` audit still does not store** prompts, queries or responses: only names, counters and codes. `assistant.conversation_created` and `assistant.conversation_deleted` would be added (ids only, no title or content).
+- **User deletion:** deleting a chat permanently removes its messages (cascade). No trash in the first iteration.
+- **Retention (proposal, Q10):** automatically delete **archived** conversations after **12 months**; non-archived ones are kept until the user deletes them. Left as an open question; the implementation would use a scheduled job like the existing data-retention one (`docs/security` is not touched).
+- Auto-generated titles must not copy sensitive data (emails, phone numbers, amounts) verbatim; the title prompt says so and length is capped.
+
+**Security.**
+
+- Tool content and email/note content **remain untrusted** (§9.2): randomised-delimiter fencing is kept and nothing is concatenated into the instruction zone, also when rebuilding context from history and in summaries.
+- A stored message with injected instructions gains no authority from being in history: `assistant`/`tool` history is resent as data; the client cannot send `system` or `tool` roles.
+- **Size limits:** per message (current: 2,000 input characters), per conversation (token budget), conversations per user (proposal: 200 active) and `tool_calls` `jsonb` size.
+- **Rate limit** `ai:assistant` stays (20 / 60 s) and a separate limit is added for creating conversations and auto-titles; the title call counts against the quota.
+- On each turn the server loads history **from the database** (not the client) after verifying the conversation belongs to the user; the client sends only `conversationId` and the new message.
+- The pre-LLM rules (§9.1) and audit still apply; whether a blocked message is stored depends on Q11.
+
+**Routes (sketch).**
+
+| Route | Method | Description | Access |
+| --- | --- | --- | --- |
+| `/api/assistant/conversations` | GET / POST | List (paginated) and create own conversations. | Admin, Seller, Viewer |
+| `/api/assistant/conversations/:id` | GET / PATCH / DELETE | Read messages, rename/archive and delete. | Owner |
+| `/api/assistant/chat` | POST | Starts accepting `conversationId` and also returns the title when generated. | Admin, Seller, Viewer |
 
 ## 12. API routes (sketch, PROPOSED)
 
 | Route | Method | Description | Access |
 | --- | --- | --- | --- |
 | `/api/assistant/chat` | POST | Chat turn: bounded history → answer (+ sources). | Admin, Seller, Viewer |
-| `/api/assistant/knowledge` | GET/POST | Stable corpus management (A5). Server-only. | Admin |
+| `/api/assistant/knowledge` | GET/POST | Stable corpus management (A6). Server-only. | Admin |
 
 No tool routes are exposed to the client: tools are invoked only inside the server.
 
@@ -307,11 +376,15 @@ No tool routes are exposed to the client: tools are invoked only inside the serv
 
 ## 14. Open questions
 
-1. **Q1 — Embedding provider and model** (and dimension) when A4 starts. Criteria: cost, ES/EN, privacy, server-only key.
-2. **Q2 — Initial `k` and `min_score`** (proposal: 5 and 0.75); calibrated in A5.
+1. **Q1 — Embedding provider and model** (and dimension) when A5 starts. Criteria: cost, ES/EN, privacy, server-only key.
+2. **Q2 — Initial `k` and `min_score`** (proposal: 5 and 0.75); calibrated in A6.
 3. **Q3 — Streamed or single response** in Beta?
 4. **Q4 — Usage limit:** is 20 / 60 s per user right? A daily per-user cap and maximum cost?
 5. **Q5 — UI entry point:** global drawer or a dedicated `/asistente` route?
 6. **Q6 — Who manages the stable corpus?** Proposal: Admin only; which documents go in first?
 7. **Q7 — Lead notes:** are they exposed to the assistant in `leads_get`, or only structured fields in A1?
 8. **Q8 — Viewer and email:** confirm the Viewer can use `emails_*` only if they can already open `/correo` today.
+9. **Q9 — Admin and others' conversations:** may Admin read others' chats (e.g. support/legal) or never? Proposal: never in A3.
+10. **Q10 — Retention:** is 12 months for archived conversations right? And for non-archived ones?
+11. **Q11 — Are blocked messages stored** by the pre-LLM guard?
+12. **Q12 — Model for titles and summaries:** the same as chat or a smaller one?

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { Send } from "lucide-react";
+import { ArrowUp, SquarePen } from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
 import { Button } from "@/components/ui/button";
 
@@ -114,11 +114,30 @@ export function AssistantPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <Topbar title={t("title")} subtitle={t("subtitle")} />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
-        <div
-          role="note"
-          className="rounded-lg border border-(--border) bg-(--panel) px-3 py-2 text-[13px] text-(--fg)"
-        >
-          {t("scope")}
+        <div className="flex items-start gap-2">
+          <div
+            role="note"
+            className="min-w-0 flex-1 rounded-lg border border-(--border) bg-(--panel) px-3 py-2 text-[13px] text-(--fg)"
+          >
+            {t("scope")}
+          </div>
+          {messages.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="iconSm"
+              aria-label={t("clear")}
+              title={t("clear")}
+              disabled={loading}
+              onClick={() => {
+                setMessages([]);
+                setError(null);
+                setLastQuestion(null);
+              }}
+            >
+              <SquarePen className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
         </div>
 
         {messages.length === 0 ? (
@@ -239,23 +258,14 @@ export function AssistantPage() {
           }}
           className="min-h-10 flex-1 resize-none rounded-md border border-(--border) bg-(--panel) px-3 py-2 text-[13px] text-(--fg) focus-visible:outline-2 focus-visible:outline-(--accent)"
         />
-        {messages.length > 0 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={loading}
-            onClick={() => {
-              setMessages([]);
-              setError(null);
-              setLastQuestion(null);
-            }}
-          >
-            {t("clear")}
-          </Button>
-        ) : null}
-        <Button type="submit" disabled={loading || !input.trim()}>
-          <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("send")}
+        <Button
+          type="submit"
+          size="icon"
+          aria-label={t("send")}
+          title={t("send")}
+          disabled={loading || !input.trim()}
+        >
+          <ArrowUp className="h-4 w-4" aria-hidden="true" />
         </Button>
       </form>
     </div>
