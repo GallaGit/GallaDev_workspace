@@ -22,6 +22,9 @@ export const AUDIT_ACTIONS = [
   "email.archived",
   "lead.merged",
   "lead.ai_analyzed",
+  "assistant.queried",
+  "assistant.tool_called",
+  "assistant.blocked",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

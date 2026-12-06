@@ -13,6 +13,7 @@ import {
   MailCheck,
   Settings,
   Copy,
+  Sparkles,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,11 +33,12 @@ const NAV = [
   { href: "/kanban", labelKey: "nav.kanban", icon: Columns3 },
   { href: "/stats", labelKey: "nav.statistics", icon: BarChart3 },
   { href: "/correo", labelKey: "nav.correo", icon: MailCheck },
+  { href: "/asistente", labelKey: "nav.assistant", icon: Sparkles },
   { href: "/duplicates", labelKey: "nav.duplicates", icon: Copy },
   { href: "/settings", labelKey: "nav.settings", icon: Settings },
 ];
 
-const HIDDEN_FOR_VISITOR = new Set(["/correo", "/settings"]);
+const HIDDEN_FOR_VISITOR = new Set(["/correo", "/settings", "/asistente"]);
 
 export function AppSidebar() {
   const t = useTranslations();
