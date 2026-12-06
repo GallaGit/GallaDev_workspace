@@ -40,6 +40,22 @@ Passwordless read-only session (HMAC httpOnly cookie, off by default). `getSessi
 
 The “What is it?” section (ES: «¿Qué es?») is on the login page, alongside “Entrar como visitante”: text and static fictional screenshots, no session, following the ES/EN locale switcher. The visitor demo stays; activation in Vercel Production is still pending. See `docs/02-roadmap-delivery/`.
 
+## Known issues
+
+### Demo can briefly show cached real leads after a real session (low priority)
+
+Decision by Ociel, 6 Dec 2026: not a problem for now, documented only. Not implemented.
+
+- **Symptom:** in the same browser, after using a real session (Admin), entering the demo (visitor cookie) briefly showed the real leads list. Reloading the page with the demo profile made the real data disappear. In an incognito window the demo only shows the fictitious seed data (“… Ejemplo …”, `demo-XX@example.com`).
+- **Scope:** not a server-side leak. With the visitor cookie, `getSessionLeadRepository()` returns the demo repository and never opens Supabase; `/api/assistant/chat` returns 403 `demo_readonly` to visitors. External visitors on their own browser never see real data. Risk exists only on a shared device / same browser profile.
+- **Likely cause:** client-side cache survives the switch from real session to demo: the TanStack React Query in-memory cache (`QueryClient` in `src/components/providers.tsx` / `app-providers.tsx`) is not cleared on demo enter/exit, and possibly the browser HTTP cache, because `/api/leads` responses do not send `Cache-Control: private, no-store` (other routes such as history, audit, login and demo enter/exit already do).
+- **Possible fixes (not implemented):**
+  1. On demo enter/exit call `queryClient.clear()` and use a hard navigation (`window.location.assign`) instead of client-side routing.
+  2. Sign out the real Supabase session when entering the demo.
+  3. Add `Cache-Control: private, no-store` (and `Vary: Cookie`) to `/api/leads` and other per-user JSON routes.
+  4. Add an e2e test: log in as Admin, enter the demo, assert no real lead appears.
+- **Note:** performance impact of the fixes is negligible; the app relies on the in-memory React Query cache, not the HTTP cache.
+
 ## Archive policy
 
 Historical scripts are retained only when they help explain a migration or recovery path. `docs/archive/migrate-notion-to-supabase.mts` is not part of the runtime and must not be wired into package scripts without a deliberate review.
