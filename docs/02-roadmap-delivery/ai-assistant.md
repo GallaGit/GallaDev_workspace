@@ -357,6 +357,43 @@ Ociel applies migrations by hand in production, as with the other features.
 | `/api/assistant/conversations/:id` | GET / PATCH / DELETE | Read messages, rename/archive and delete. | Owner |
 | `/api/assistant/chat` | POST | Starts accepting `conversationId` and also returns the title when generated. | Admin, Seller, Viewer |
 
+#### 11.1.x Context limit and new-chat recommendation (PROPOSED)
+
+> **Decisions (Ociel, 6 Dec 2026).** The current version (A1) stays as is; this documents a future phase (A3).
+> - **Usable context = the model window** of `openai/gpt-oss-120b`: ~131,000 tokens.
+> - At **85%** (~111,350 tokens) a **centered banner** is shown in the chat recommending a new conversation.
+> - The banner has a **"Comprimir y continuar en un chat nuevo"** button ("Compress and continue in a new chat"): it compresses (summarises) the current context and automatically creates a new conversation seeded with that summary.
+> - A **fully automatic** handoff (no click) is desirable if feasible, but is left as an **option to evaluate**, not a decision (Q13).
+
+**How it fits the 400,000-token budget.** These are two different figures: **~131k is the model window per request** and the 85% threshold applies to it; **400k is the total stored history per conversation** (§11.1, "Per-conversation memory"). The rolling summary remains the mechanism that lets us store more than fits in one request; the banner is the UX layer that warns the user before the context sent approaches the limit. If Settings switches to a model with a different window, the threshold is computed on that window.
+
+**Solution paths (brief pros/cons).**
+
+1. **Token counting**
+   - *Server-side estimate* per request (approximation such as chars/4 or a tiktoken-compatible encoder): provider-independent and available before sending, but imprecise (±10-20%, worse with Spanish, JSON and tools).
+   - *Groq's `usage.prompt_tokens`* on each response, persisted on the conversation: exact for that model, no new dependencies, but it arrives **after** the request (one turn behind) and does not cover the first message.
+   - Recommendation: use `usage.prompt_tokens` as the source of truth and the estimate to anticipate the next turn. A `contextUsage` ratio (0–1) is exposed in the `/api/assistant/chat` response and when reading the conversation; optionally a small usage indicator next to the input.
+2. **Banner UX**
+   - Appears at **≥ 85%**, centered, **dismissible but reappears on the next message**.
+   - Around **95%** **sending is blocked** until the user compresses or opens a new chat, to avoid hard truncation or window-exceeded errors.
+   - Texts via i18n (`next-intl`, ES/EN), with `role="status"` (85%) and `role="alert"` (95%), keyboard accessible.
+3. **Compression**
+   - Summarise with the same model (or a cheaper one; tied to Q12) into a **structured summary**: goals, decisions, entities/leads referenced, pending items.
+   - Stored in `assistant_conversations` (`summary` and `parent_conversation_id`); the new conversation starts with the summary as a context message (untrusted data, fenced) and a **link back** to the original chat, which is kept intact.
+   - Pros: fresh, cheap context. Cons: fine detail is lost and tool results must be re-queried.
+4. **Automatic option**
+   - (a) *Silent rolling summary* inside the same conversation when crossing the threshold; (b) *auto-create the new chat and redirect* with a notice; (c) *user setting* to choose manual or automatic.
+   - Risks: detail loss the user does not notice, extra cost and latency on the turn that triggers the summary, and confusion if the chat changes by itself.
+   - Recommendation: **start manual** (banner button), measure how many users reach 85% and the summary quality, then evaluate (a)–(c).
+5. **Privacy**
+   - The summary is subject to the same per-user RLS, `sanitize.ts` (untrusted text, bounded length, fenced) and the same retention and deletion rules as messages (deleting the chat deletes its summary).
+   - The audit trail does **not** store prompts, summaries or responses; at most one event with counters (e.g. `assistant.conversation_compressed`: ids and rounded `contextUsage`).
+
+**Acceptance criteria for this part.**
+- With a history above 85% of the window the banner appears; the button creates a new chat with the summary and a link to the original.
+- Near 95% sending is blocked until the user compresses or opens a new chat.
+- The threshold uses the configured model's window; no prompts or summaries in `audit_log`.
+
 ## 12. API routes (sketch, PROPOSED)
 
 | Route | Method | Description | Access |
@@ -388,3 +425,5 @@ No tool routes are exposed to the client: tools are invoked only inside the serv
 10. **Q10 — Retention:** is 12 months for archived conversations right? And for non-archived ones?
 11. **Q11 — Are blocked messages stored** by the pre-LLM guard?
 12. **Q12 — Model for titles and summaries:** the same as chat or a smaller one?
+13. **Q13 — Automatic or manual handoff by default?** Proposal: manual (banner button) at first; evaluate automatic with data.
+14. **Q14 — Exact thresholds:** are 85% to warn and ~95% to block sending right? Computed on the configured model's window?

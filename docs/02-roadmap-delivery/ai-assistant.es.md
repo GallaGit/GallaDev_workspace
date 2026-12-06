@@ -357,6 +357,43 @@ Las migraciones las aplica Ociel a mano en producción, como en las demás featu
 | `/api/assistant/conversations/:id` | GET / PATCH / DELETE | Leer mensajes, renombrar/archivar y borrar. | Propietario |
 | `/api/assistant/chat` | POST | Pasa a aceptar `conversationId` y devuelve también el título si se generó. | Admin, Seller, Viewer |
 
+#### 11.1.x Límite de contexto y recomendación de nuevo chat (PROPUESTO)
+
+> **Decisiones (Ociel, 6 Dic 2026).** La versión actual (A1) se queda tal cual; esto documenta una fase futura (A3).
+> - **Contexto utilizable = ventana del modelo** `openai/gpt-oss-120b`: ~131.000 tokens.
+> - Al llegar al **85 %** (~111.350 tokens) se muestra un **banner centrado** en el chat que recomienda abrir una conversación nueva.
+> - El banner lleva el botón **«Comprimir y continuar en un chat nuevo»**: comprime (resume) el contexto actual y crea automáticamente una conversación nueva con ese resumen como punto de partida.
+> - El traspaso **totalmente automático** (sin clic) es deseable si es viable, pero queda como **opción a evaluar**, no como decisión (Q13).
+
+**Cómo encaja con el presupuesto de 400.000 tokens.** Son dos cifras distintas: **~131k es la ventana del modelo por petición** y el umbral del 85 % se aplica a ella; **400k es el historial total almacenado por conversación** (§11.1, «Memoria por conversación»). El resumen rodante sigue siendo el mecanismo que permite almacenar más de lo que cabe en una petición; el banner es la capa de UX que avisa al usuario antes de que el contexto enviado se acerque al límite. Si en Ajustes se cambia a un modelo con otra ventana, el umbral se calcula sobre esa ventana.
+
+**Vías de solución (pros y contras).**
+
+1. **Conteo de tokens**
+   - *Estimación en servidor* por petición (aproximación tipo caracteres/4 o un codificador compatible con tiktoken): sin dependencia del proveedor y disponible antes de enviar, pero impreciso (±10-20 %, peor con español, JSON y herramientas).
+   - *`usage.prompt_tokens` de Groq* en cada respuesta, persistido en la conversación: exacto para ese modelo, sin dependencias nuevas, pero llega **después** de la petición (va un turno por detrás) y no cubre el primer mensaje.
+   - Recomendación: usar `usage.prompt_tokens` como fuente de verdad y la estimación para anticipar el siguiente turno. Se expone un ratio `contextUsage` (0–1) en la respuesta de `/api/assistant/chat` y en la lectura de la conversación; opcionalmente un pequeño indicador de uso junto al campo de entrada.
+2. **UX del banner**
+   - Aparece a partir del **≥ 85 %**, centrado, **descartable pero reaparece en el siguiente mensaje**.
+   - Alrededor del **95 %** se **bloquea el envío** hasta comprimir o abrir un chat nuevo, para evitar errores duros de truncado o de ventana excedida.
+   - Textos con i18n (`next-intl`, ES/EN), con `role="status"` (85 %) y `role="alert"` (95 %), accesible por teclado.
+3. **Compresión**
+   - Se resume con el mismo modelo (o uno más barato; ligado a Q12) en un **resumen estructurado**: objetivos, decisiones, entidades/leads referenciados, pendientes.
+   - Se guarda en `assistant_conversations` (`summary` y `parent_conversation_id`); la conversación nueva arranca con el resumen como mensaje de contexto (dato no fiable, fenceado) y un **enlace de vuelta** al chat original, que se conserva íntegro.
+   - Pros: contexto nuevo y barato. Contras: se pierde detalle fino y los resultados de herramientas hay que volver a consultarlos.
+4. **Opción automática**
+   - (a) *Resumen rodante silencioso* en la misma conversación al cruzar el umbral; (b) *crear el chat nuevo y redirigir* con un aviso; (c) *ajuste de usuario* para elegir manual o automático.
+   - Riesgos: pérdida de detalle sin que el usuario lo note, coste y latencia extra en el turno que dispara el resumen, y confusión si el chat cambia solo.
+   - Recomendación: **empezar manual** (botón del banner), medir cuántos usuarios llegan al 85 % y la calidad de los resúmenes, y evaluar después (a)–(c).
+5. **Privacidad**
+   - El resumen está sujeto al mismo RLS por usuario, a `sanitize.ts` (texto no fiable, longitud acotada, fenceado) y a las mismas reglas de retención y borrado que los mensajes (borrar el chat borra su resumen).
+   - La auditoría **no** guarda prompts, resúmenes ni respuestas; solo, a lo sumo, un evento con contadores (p. ej. `assistant.conversation_compressed`: ids y `contextUsage` redondeado).
+
+**Criterios de aceptación de este apartado.**
+- Con un historial que supera el 85 % de la ventana aparece el banner; con el botón se crea un chat nuevo con el resumen y un enlace al original.
+- Cerca del 95 % no se puede enviar hasta comprimir o abrir un chat nuevo.
+- El umbral usa la ventana del modelo configurado; no hay prompts ni resúmenes en `audit_log`.
+
 ## 12. Rutas de API (boceto, PROPOSED)
 
 | Ruta | Método | Descripción | Acceso |
@@ -388,3 +425,5 @@ No hay rutas de herramientas expuestas al cliente: las herramientas se invocan s
 10. **Q10 — Retención:** ¿12 meses para conversaciones archivadas es adecuado? ¿Y para las no archivadas?
 11. **Q11 — ¿Se guardan los mensajes bloqueados** por el guard previo al LLM?
 12. **Q12 — Modelo para títulos y resúmenes:** ¿el mismo que el chat o uno más pequeño?
+13. **Q13 — ¿Traspaso automático o manual por defecto?** Propuesta: manual (botón del banner) al inicio; evaluar automático con datos.
+14. **Q14 — Umbrales exactos:** ¿85 % para avisar y ~95 % para bloquear el envío son los adecuados? ¿Se calculan sobre la ventana del modelo configurado?
