@@ -20,7 +20,8 @@
     "logout": "Log out",
     "exitDemo": "Exit demo",
     "developedBy": "developed by GallaDev",
-    "correoUnread": "{count} unread"
+    "correoUnread": "{count} unread",
+    "assistant": "Assistant"
   },
   "topbar": {
     "openMenu": "Open menu",
@@ -886,6 +887,9 @@
       "email_archived": "archived or restored an email",
       "lead_merged": "merged leads",
       "lead_ai_analyzed": "analyzed the lead with AI",
+      "assistant_queried": "queried the assistant",
+      "assistant_tool_called": "assistant read data",
+      "assistant_blocked": "blocked an assistant request",
       "create": "created",
       "update": "updated",
       "delete": "deleted",
@@ -913,5 +917,31 @@
       "trashed": "Trash"
     },
     "emptyValue": "—"
+  },
+  "assistant": {
+    "title": "Assistant",
+    "subtitle": "Beta · read-only",
+    "scope": "I can only read GDW data; I don't make changes.",
+    "examplesTitle": "Try a question",
+    "examples": {
+      "followups": "Which leads have an overdue follow-up?",
+      "top": "Show me the 5 leads with the best Lead Score",
+      "stats": "Give me a pipeline summary by status",
+      "city": "Leads in Valencia with a score above 60"
+    },
+    "inputLabel": "Question for the assistant",
+    "placeholder": "Ask about your leads…",
+    "send": "Send question",
+    "thinking": "Thinking…",
+    "you": "You",
+    "assistant": "Assistant",
+    "sources": "Sources",
+    "threadLabel": "Conversation",
+    "clear": "New conversation",
+    "errorGeneric": "I couldn't get an answer. Please try again.",
+    "errorRateLimited": "You've asked too many questions in a row. Wait {seconds} s and try again.",
+    "errorForbidden": "The assistant isn't available in the demo.",
+    "errorNetwork": "Can't reach the server.",
+    "retry": "Retry"
   }
 }

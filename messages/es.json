@@ -20,7 +20,8 @@
     "logout": "Cerrar sesión",
     "exitDemo": "Salir de la demo",
     "developedBy": "developed by GallaDev",
-    "correoUnread": "{count} sin leer"
+    "correoUnread": "{count} sin leer",
+    "assistant": "Asistente"
   },
   "topbar": {
     "openMenu": "Abrir menú",
@@ -886,6 +887,9 @@
       "email_archived": "archivó o restauró un correo",
       "lead_merged": "fusionó leads",
       "lead_ai_analyzed": "analizó el lead con IA",
+      "assistant_queried": "consultó al asistente",
+      "assistant_tool_called": "el asistente leyó datos",
+      "assistant_blocked": "bloqueó una petición al asistente",
       "create": "creó",
       "update": "actualizó",
       "delete": "eliminó",
@@ -913,5 +917,31 @@
       "trashed": "Papelera"
     },
     "emptyValue": "—"
+  },
+  "assistant": {
+    "title": "Asistente",
+    "subtitle": "Beta · solo lectura",
+    "scope": "Solo puedo leer datos de GDW; no hago cambios.",
+    "examplesTitle": "Prueba con una pregunta",
+    "examples": {
+      "followups": "¿Qué leads tienen el seguimiento vencido?",
+      "top": "Muéstrame los 5 leads con mejor Lead Score",
+      "stats": "Dame un resumen del pipeline por estado",
+      "city": "Leads de Valencia con score mayor de 60"
+    },
+    "inputLabel": "Pregunta para el asistente",
+    "placeholder": "Pregunta sobre tus leads…",
+    "send": "Enviar pregunta",
+    "thinking": "Pensando…",
+    "you": "Tú",
+    "assistant": "Asistente",
+    "sources": "Fuentes",
+    "threadLabel": "Conversación",
+    "clear": "Nueva conversación",
+    "errorGeneric": "No pude obtener respuesta. Inténtalo de nuevo.",
+    "errorRateLimited": "Has hecho demasiadas preguntas seguidas. Espera {seconds} s e inténtalo de nuevo.",
+    "errorForbidden": "El asistente no está disponible en la demo.",
+    "errorNetwork": "No hay conexión con el servidor.",
+    "retry": "Reintentar"
   }
 }

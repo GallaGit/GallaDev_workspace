@@ -31,6 +31,11 @@ function groqApiKey(): string {
   return getSettingsService().getRaw().ai.apiKey.value;
 }
 
+/** Modelo configurado en Ajustes (o el predeterminado). */
+export function getConfiguredGroqModel(): string {
+  return getSettingsService().getRaw().ai.model.value || "openai/gpt-oss-120b";
+}
+
 function completionDefaults() {
   const model =
     getSettingsService().getRaw().ai.model.value || "openai/gpt-oss-120b";
