@@ -11,6 +11,11 @@ import {
 import path from "node:path";
 import { DEFAULT_AI_MODEL, DEFAULT_AI_PROVIDER } from "./catalog";
 import {
+  SecretsManagedByEnvError,
+  patchHasApiKey,
+  secretsFromEnvOnly,
+} from "./secrets-mode";
+import {
   INTEGRATION_IDS,
   type IntegrationConnectionState,
   type IntegrationId,
@@ -125,6 +130,18 @@ function pruneEmpty<T extends Record<string, unknown>>(obj: T): Partial<T> {
   return next as Partial<T>;
 }
 
+function stripFileSecrets(file: SettingsFile): SettingsFile {
+  const { apiKey: _ai, ...ai } = file.ai ?? {};
+  const { apiKey: _serp, ...serpapi } = file.serpapi ?? {};
+  void _ai;
+  void _serp;
+  return pruneEmpty({
+    ...file,
+    ai: pruneEmpty(ai),
+    serpapi: pruneEmpty(serpapi),
+  }) as SettingsFile;
+}
+
 export class SettingsService {
   constructor(private readonly filePath = defaultFilePath()) {}
 
@@ -133,6 +150,9 @@ export class SettingsService {
   }
 
   patch(patch: SettingsPatch): ResolvedSettings {
+    if (secretsFromEnvOnly() && patchHasApiKey(patch)) {
+      throw new SecretsManagedByEnvError();
+    }
     const next = this.applyPatch(this.readFile(), patch);
     this.writeFile(next);
     return this.merge(next);
@@ -152,6 +172,9 @@ export class SettingsService {
   }
 
   private merge(file: SettingsFile): ResolvedSettings {
+    const envOnly = secretsFromEnvOnly();
+    const aiFileKey = envOnly ? undefined : file.ai?.apiKey;
+    const serpFileKey = envOnly ? undefined : file.serpapi?.apiKey;
     const connections = {} as ResolvedSettings["connections"];
     for (const id of INTEGRATION_IDS) {
       connections[id] = file.connections?.[id] ?? { ...EMPTY_CONNECTION };
@@ -165,7 +188,7 @@ export class SettingsService {
           DEFAULT_AI_PROVIDER,
         ),
         apiKey: sourced(
-          file.ai?.apiKey,
+          aiFileKey,
           envValue("GROQ_API_KEY", "AI_API_KEY"),
         ),
         model: sourced(
@@ -176,7 +199,7 @@ export class SettingsService {
       },
       serpapi: {
         apiKey: sourced(
-          file.serpapi?.apiKey,
+          serpFileKey,
           envValue("SERPAPI_API_KEY", "SERP_API_KEY"),
         ),
       },
@@ -185,16 +208,21 @@ export class SettingsService {
   }
 
   private applyPatch(file: SettingsFile, patch: SettingsPatch): SettingsFile {
+    const envOnly = secretsFromEnvOnly();
     const ai = { ...file.ai };
     if (patch.ai) {
       ai.provider = applyOverride(ai.provider, patch.ai.provider);
-      ai.apiKey = applyOverride(ai.apiKey, patch.ai.apiKey);
+      if (!envOnly) ai.apiKey = applyOverride(ai.apiKey, patch.ai.apiKey);
       ai.model = applyOverride(ai.model, patch.ai.model);
     }
 
     const serpapi = { ...file.serpapi };
-    if (patch.serpapi) {
+    if (patch.serpapi && !envOnly) {
       serpapi.apiKey = applyOverride(serpapi.apiKey, patch.serpapi.apiKey);
+    }
+    if (envOnly) {
+      delete ai.apiKey;
+      delete serpapi.apiKey;
     }
 
     return pruneEmpty({
@@ -217,7 +245,8 @@ export class SettingsService {
     }
   }
 
-  private writeFile(file: SettingsFile): void {
+  private writeFile(input: SettingsFile): void {
+    const file = secretsFromEnvOnly() ? stripFileSecrets(input) : input;
     const dir = path.dirname(this.filePath);
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });

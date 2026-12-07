@@ -146,6 +146,8 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
     }
   }
 
+  const envManaged = settings.secretsManagedByEnv;
+
   function markClear(key: string) {
     setClearing((c) => ({ ...c, [key]: true }));
   }
@@ -204,8 +206,11 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
           value={draft.aiApiKey}
           onChange={(v) => setDraft((d) => ({ ...d, aiApiKey: v }))}
           disabled={!isAdmin}
+          readOnlyHint={
+            envManaged ? t("secretsManagedByEnv", { vars: "GROQ_API_KEY" }) : undefined
+          }
         />
-        {isAdmin && settings.ai.apiKey.source === "file" ? (
+        {isAdmin && !envManaged && settings.ai.apiKey.source === "file" ? (
           <ClearLink
             onClick={() => markClear("ai.apiKey")}
             active={Boolean(clearing["ai.apiKey"])}
@@ -229,9 +234,13 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
                     draft.aiProvider !== settings.ai.provider
                       ? draft.aiProvider
                       : undefined,
-                  apiKey: clearing["ai.apiKey"]
-                    ? ""
-                    : optionalSecret(draft.aiApiKey),
+                  ...(envManaged
+                    ? {}
+                    : {
+                        apiKey: clearing["ai.apiKey"]
+                          ? ""
+                          : optionalSecret(draft.aiApiKey),
+                      }),
                   model:
                     draft.aiModel !== settings.ai.model
                       ? draft.aiModel
@@ -246,7 +255,7 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
             void test("ai", {
               ai: {
                 provider: draft.aiProvider,
-                apiKey: optionalSecret(draft.aiApiKey),
+                ...(envManaged ? {} : { apiKey: optionalSecret(draft.aiApiKey) }),
                 model: draft.aiModel,
               },
             })
@@ -268,8 +277,13 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
           value={draft.serpapiKey}
           onChange={(v) => setDraft((d) => ({ ...d, serpapiKey: v }))}
           disabled={!isAdmin}
+          readOnlyHint={
+            envManaged
+              ? t("secretsManagedByEnv", { vars: "SERPAPI_API_KEY" })
+              : undefined
+          }
         />
-        {isAdmin && settings.serpapi.apiKey.source === "file" ? (
+        {isAdmin && !envManaged && settings.serpapi.apiKey.source === "file" ? (
           <ClearLink
             onClick={() => markClear("serpapi.apiKey")}
             active={Boolean(clearing["serpapi.apiKey"])}
@@ -281,11 +295,13 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
           onSave={() =>
             void save(
               {
-                serpapi: {
-                  apiKey: clearing["serpapi.apiKey"]
-                    ? ""
-                    : optionalSecret(draft.serpapiKey),
-                },
+                serpapi: envManaged
+                  ? {}
+                  : {
+                      apiKey: clearing["serpapi.apiKey"]
+                        ? ""
+                        : optionalSecret(draft.serpapiKey),
+                    },
               },
               "serpapi",
             )
@@ -293,7 +309,9 @@ function SettingsForm({ settings: initial }: { settings: PublicSettings }) {
           locked={!isAdmin}
           onTest={() =>
             void test("serpapi", {
-              serpapi: { apiKey: optionalSecret(draft.serpapiKey) },
+              serpapi: envManaged
+                ? {}
+                : { apiKey: optionalSecret(draft.serpapiKey) },
             })
           }
         />
