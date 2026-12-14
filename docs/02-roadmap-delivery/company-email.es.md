@@ -385,3 +385,51 @@ Por qué un query y no `/correo/hola/recibidos`: la carpeta y el buzón ya son e
 - Una ruta propia para «Nuevo mensaje» (la redacción se abre en el área de contenido, sin URL dedicada).
 - Cambiar la API (`view`, `mailbox`) más de lo necesario para las URLs nuevas.
 - El trabajo del punto 6 (PR #109) y cualquier otra mejora de redacción o vinculación.
+
+## 10. Phishing y enlaces externos
+
+> **Estado:** propuesta. Solo documentación: la implementación queda pendiente de priorizar. No incluye datos personales (direcciones, número de envío, dominio malicioso ni cuerpo del mensaje).
+
+### Caso del 14 dic 2026
+
+Llegó al Correo un phishing que suplantaba a una empresa de mensajería (SEUR) con urgencia («reprograme su paquete en 48 h»).
+
+- **Lo que funcionó:** `sanitize-html` bloqueó las imágenes y neutralizó varios enlaces, que quedaron en `#`.
+- **Lo que falló:** el botón principal seguía siendo clicable hacia un dominio externo ajeno al remitente, sin ningún aviso.
+- **Lección:** sanitizar evita código malicioso, no el engaño.
+
+### Mejoras propuestas
+
+La configuración actual de sanitize-html está en `src/lib/email/sanitize-email-html.ts`. Su `transformTags` para `a` ya fija `target="_blank"` y `rel="noopener noreferrer nofollow"`, pero no `referrerpolicy`.
+
+| # | Mejora | Prioridad | Estado |
+|---|--------|-----------|--------|
+| 1 | Antes de abrir un enlace externo, o al pasar el cursor, mostrar el dominio real y avisar cuando no coincida con el dominio del remitente ni con el texto visible del enlace. Valorar una página o modal intermedio de confirmación. | A decidir con el propietario | Propuesta |
+| 2 | Mostrar los resultados de SPF/DKIM/DMARC a partir de las cabeceras `Authentication-Results` del inbound de Resend, si llegan, y marcar como sospechoso lo que falle o venga de un dominio no alineado. | A decidir con el propietario | Propuesta |
+| 3 | Forzar en todos los enlaces externos `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"` desde `transformTags` de la configuración de sanitize-html, no a mano. | A decidir con el propietario | Propuesta |
+| 4 | Opcional: botón «Marcar como phishing/spam» y banner de aviso cuando se cumplan señales típicas (urgencia, dominio del enlace distinto al del remitente). | A decidir con el propietario | Propuesta |
+
+### Criterios de aceptación
+
+**Mejora 1 — Dominio real y confirmación**
+- [ ] Todo enlace externo muestra su dominio real (al pasar el cursor o antes de abrirlo).
+- [ ] Si el dominio no coincide con el del remitente o con el texto visible del enlace, aparece un aviso claro antes de navegar.
+- [ ] La decisión sobre página o modal intermedio queda registrada; si se implementa, hay que confirmar para abrir.
+- [ ] Tests cubren dominios coincidentes, no coincidentes y texto visible que parece una URL distinta.
+
+**Mejora 2 — SPF/DKIM/DMARC**
+- [ ] Si llega `Authentication-Results`, el hilo muestra el resultado de SPF, DKIM y DMARC.
+- [ ] Un fallo o un dominio no alineado marca el mensaje como sospechoso.
+- [ ] Si la cabecera no llega, se indica «sin datos» y no se marca como fallo.
+- [ ] Tests con cabeceras de ejemplo (pass, fail, ausente).
+
+**Mejora 3 — Atributos forzados en `transformTags`**
+- [ ] Todo `<a>` externo sale con `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"`, aunque el original traiga otros valores.
+- [ ] El cambio vive solo en `transformTags` de `src/lib/email/sanitize-email-html.ts`, sin ajustes manuales en componentes.
+- [ ] Los tests de `sanitize-email-html` comprueban los tres atributos y que `href` sigue limitado a `http`, `https` y `mailto`.
+
+**Mejora 4 — Marcar como phishing/spam y banner (opcional)**
+- [ ] Un botón «Marcar como phishing/spam» registra la marca en el hilo (alcance y destino a decidir; no añade carpeta Spam salvo decisión expresa).
+- [ ] Un banner aparece cuando se cumplen señales definidas (urgencia en el texto, dominio del enlace distinto al del remitente) y no aparece en correos normales.
+- [ ] Solo los roles con acceso a Correo ven el botón y el banner.
+- [ ] Tests de las señales con casos positivos y negativos.
