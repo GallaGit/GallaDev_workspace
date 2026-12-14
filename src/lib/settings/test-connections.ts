@@ -1,5 +1,6 @@
 import "server-only";
 
+import { secretsFromEnvOnly } from "./secrets-mode";
 import { getSettingsService } from "./service";
 import type {
   IntegrationId,
@@ -19,12 +20,15 @@ function timeoutSignal(ms = 12_000): AbortSignal {
 function overlay(raw: ResolvedSettings, patch?: SettingsPatch): ResolvedSettings {
   if (!patch) return raw;
   const next = structuredClone(raw);
-  if (patch.ai?.apiKey?.trim()) next.ai.apiKey.value = patch.ai.apiKey.trim();
+  const envOnly = secretsFromEnvOnly();
+  if (!envOnly && patch.ai?.apiKey?.trim()) {
+    next.ai.apiKey.value = patch.ai.apiKey.trim();
+  }
   if (patch.ai?.provider?.trim()) {
     next.ai.provider.value = patch.ai.provider.trim();
   }
   if (patch.ai?.model?.trim()) next.ai.model.value = patch.ai.model.trim();
-  if (patch.serpapi?.apiKey?.trim()) {
+  if (!envOnly && patch.serpapi?.apiKey?.trim()) {
     next.serpapi.apiKey.value = patch.serpapi.apiKey.trim();
   }
   return next;

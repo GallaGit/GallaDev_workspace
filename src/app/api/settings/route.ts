@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { getApiSession, requireAdmin } from "@/lib/api-auth";
+import {
+  SECRETS_ENV_ONLY_ERROR_CODE,
+  SECRETS_ENV_ONLY_MESSAGE,
+  SecretsManagedByEnvError,
+  patchHasApiKey,
+  secretsFromEnvOnly,
+} from "@/lib/settings/secrets-mode";
 import { logConfigChange } from "@/lib/route-log";
 import {
   getSettingsService,
@@ -29,6 +36,12 @@ export async function PATCH(request: Request) {
   if (denied) return denied;
   try {
     const patch = (await request.json()) as SettingsPatch;
+    if (secretsFromEnvOnly() && patchHasApiKey(patch)) {
+      return NextResponse.json(
+        { error: SECRETS_ENV_ONLY_MESSAGE, code: SECRETS_ENV_ONLY_ERROR_CODE },
+        { status: 400 },
+      );
+    }
     const errors = validateSettingsPatch(patch);
     if (Object.keys(errors).length > 0) {
       return NextResponse.json(
@@ -59,6 +72,12 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json(toPublicSettings(raw));
   } catch (e) {
+    if (e instanceof SecretsManagedByEnvError) {
+      return NextResponse.json(
+        { error: e.message, code: e.code },
+        { status: 400 },
+      );
+    }
     const message =
       e instanceof Error ? e.message : "Error al guardar la configuración";
     return NextResponse.json({ error: message }, { status: 500 });

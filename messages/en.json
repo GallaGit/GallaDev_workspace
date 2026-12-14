@@ -482,6 +482,7 @@
     "loadError": "Could not load Settings",
     "adminOnlyChange": "Only an administrator can change settings. You can view the integration status.",
     "secretsInfo": "Secrets remain on the server. Values are merged from .env.local (startup) and data/settings.local.json (changes from this screen). The browser only sees whether a value is configured and its last 4 characters.",
+    "secretsManagedByEnv": "Managed with server environment variables ({vars})",
     "authDisabled": "Auth disabled (local)",
     "active": "Active",
     "apiKey": "API key",
