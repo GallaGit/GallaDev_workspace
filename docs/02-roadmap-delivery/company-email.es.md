@@ -433,3 +433,40 @@ La configuración actual de sanitize-html está en `src/lib/email/sanitize-email
 - [ ] Un banner aparece cuando se cumplen señales definidas (urgencia en el texto, dominio del enlace distinto al del remitente) y no aparece en correos normales.
 - [ ] Solo los roles con acceso a Correo ven el botón y el banner.
 - [ ] Tests de las señales con casos positivos y negativos.
+
+## 11. Espacio de lectura en móvil y cabecera de redacción en escritorio
+
+> **Estado:** propuesta (19 dic 2026). Solo documentación: la implementación queda pendiente de priorizar.
+
+### Problemas detectados
+
+- **Móvil — falta de espacio para leer:** en el apartado de Correo no queda suficiente alto útil para leer el email cómodamente.
+- **Móvil — redacción fija y navegación por hilos:** «Redactar un correo nuevo» ocupa demasiado espacio y debe ser retráctil de alguna forma; además, el usuario debe poder deslizar por los hilos sin obstáculos.
+- **Escritorio — cabecera de redacción demasiado alta:** los 4 inputs de cabecera (destinatario, CC, CCO/BCC, etc.) apilados en vertical ocupan demasiado espacio y restan área útil al cuerpo del mensaje.
+
+### Mejoras propuestas
+
+| # | Mejora | Prioridad | Estado |
+|---|--------|-----------|--------|
+| 1 | **Móvil — espacio de lectura y desplazamiento por hilos:** liberar alto vertical en la vista de Correo para leer el mensaje cómodamente y permitir deslizar por los hilos con fluidez. | A decidir con el propietario | Propuesta |
+| 2 | **Móvil — redacción retráctil:** hacer que «Redactar un correo nuevo» sea retráctil (plegable o en hoja/panel colapsable) para que no tape ni comprima la lectura cuando no se está escribiendo. | A decidir con el propietario | Propuesta |
+| 3 | **Escritorio — cabecera compacta de 4 inputs:** reducir el espacio vertical de los 4 campos (destinatario, CC, CCO/BCC, asunto/etc.) mediante una de estas dos opciones: **A)** mostrar cada campo solo cuando se requiera (p. ej. toggles para abrir CC/CCO), o **B)** distribuirlos en rejilla 2×2 (2 uno al lado del otro arriba y 2 uno al lado del otro debajo). | A decidir con el propietario | Propuesta |
+
+### Criterios de aceptación
+
+**Mejora 1 — Lectura y desplazamiento por hilos en móvil**
+- [ ] En móvil, al abrir un correo, el cuerpo del mensaje dispone de la mayor parte de la pantalla para leerse sin quedar comprimido por barras o paneles fijos.
+- [ ] El usuario puede deslizar por los hilos de forma fluida (sin bloqueos de scroll ni solapamientos).
+
+**Mejora 2 — Redacción retráctil en móvil**
+- [ ] El bloque/vista de «Redactar un correo nuevo» puede plegarse o retraerse para volver a ver la lectura o los hilos sin perder el borrador en curso.
+- [ ] Cuando está retraído, ocupa el mínimo espacio posible (p. ej. barra compacta o botón flotante/cabecera) y se reabre con un toque.
+
+**Mejora 3 — Cabecera compacta en escritorio**
+- [ ] Queda definida y aplicada la opción elegida con el propietario: campos bajo demanda (Opción A) o rejilla 2×2 (Opción B).
+- [ ] En escritorio, el área visible del editor de texto gana espacio vertical respecto al diseño apilado actual y todos los campos siguen siendo accesibles por teclado.
+
+### Decisiones pendientes con el propietario
+
+1. **Escritorio (4 inputs):** elegir entre **Opción A** (mostrar solo cuando se requiera) u **Opción B** (rejilla 2×2).
+2. **Móvil (deslizar por los hilos):** confirmar si basta con mejorar el scroll de la lista/hilos o si también quiere gesto horizontal (*swipe*) para pasar de un hilo al siguiente.
