@@ -31,6 +31,7 @@ function fakeClient(result: Record<string, unknown>) {
     "in",
     "is",
     "not",
+    "gte",
     "order",
     "range",
     "single",
@@ -252,6 +253,7 @@ describe("GET /api/email/threads?view=", () => {
     expect(body.view).toBe("inbox");
     expect(filters).toEqual([
       ["is", "trashed_at", null],
+      ["is", "spam_at", null],
       ["is", "archived_at", null],
     ]);
     expect(select).toContain("last_snippet");
@@ -261,6 +263,7 @@ describe("GET /api/email/threads?view=", () => {
   it("Archivados y Papelera, con filtro de buzón de la allowlist", async () => {
     expect((await filtersFor("?view=archived")).filters).toEqual([
       ["is", "trashed_at", null],
+      ["is", "spam_at", null],
       ["not", "archived_at", "is", null],
     ]);
     expect((await filtersFor("?view=trash&mailbox=ociel@galladev.com")).filters).toEqual([
@@ -269,8 +272,30 @@ describe("GET /api/email/threads?view=", () => {
     ]);
     expect((await filtersFor("?mailbox=otro@example.com")).filters).toEqual([
       ["is", "trashed_at", null],
+      ["is", "spam_at", null],
       ["is", "archived_at", null],
     ]);
+  });
+
+  it("Spam: solo hilos con spam_at, sin Papelera y sin los de más de 30 días", async () => {
+    const fake = fakeClient({ data: [], error: null });
+    createSupabaseServerClient.mockResolvedValue(fake.client);
+    const { GET } = await import("@/app/api/email/threads/route");
+    const res = await GET(new Request("http://localhost/api/email/threads?view=spam"));
+    expect(res.status).toBe(200);
+    expect((await res.json()).view).toBe("spam");
+    const filters = fake.calls
+      .filter((c) => ["is", "not", "gte"].includes(c.method))
+      .map((c) => [c.method, ...c.args]);
+    expect(filters.slice(0, 2)).toEqual([
+      ["is", "trashed_at", null],
+      ["not", "spam_at", "is", null],
+    ]);
+    const cutoff = filters[2];
+    expect(cutoff[0]).toBe("gte");
+    expect(cutoff[1]).toBe("spam_at");
+    const ageDays = (Date.now() - new Date(cutoff[2] as string).getTime()) / 86_400_000;
+    expect(Math.round(ageDays)).toBe(30);
   });
 
   it("Enviados: outbound, fuera de Papelera, con inner join", async () => {
@@ -280,6 +305,7 @@ describe("GET /api/email/threads?view=", () => {
     expect(filters).toEqual([
       ["eq", "email_messages.direction", "outbound"],
       ["is", "trashed_at", null],
+      ["is", "spam_at", null],
     ]);
     expect(filters.some((f) => f[1] === "archived_at")).toBe(false);
   });
@@ -294,7 +320,7 @@ describe("GET /api/email/threads/unread-count", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       ok: true,
-      counts: { inbox: 3, sent: 3, archived: 3, trash: 3 },
+      counts: { inbox: 3, sent: 3, archived: 3, trash: 3, spam: 0 },
     });
     const selects = fake.calls.filter((c) => c.method === "select");
     expect(selects).toHaveLength(4);

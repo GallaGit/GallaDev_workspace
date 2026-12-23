@@ -40,6 +40,7 @@ describe("applyThreadViewFilter", () => {
     expect(calls).toEqual([
       { method: "eq", args: ["email_messages.direction", "outbound"] },
       { method: "is", args: ["trashed_at", null] },
+      { method: "is", args: ["spam_at", null] },
     ]);
   });
 
@@ -48,18 +49,29 @@ describe("applyThreadViewFilter", () => {
     applyThreadViewFilter(inbox.query, "inbox");
     expect(inbox.calls).toEqual([
       { method: "is", args: ["trashed_at", null] },
+      { method: "is", args: ["spam_at", null] },
       { method: "is", args: ["archived_at", null] },
     ]);
     const archived = chain();
     applyThreadViewFilter(archived.query, "archived");
     expect(archived.calls).toEqual([
       { method: "is", args: ["trashed_at", null] },
+      { method: "is", args: ["spam_at", null] },
       { method: "not", args: ["archived_at", "is", null] },
     ]);
     const trash = chain();
     applyThreadViewFilter(trash.query, "trash");
     expect(trash.calls).toEqual([
       { method: "not", args: ["trashed_at", "is", null] },
+    ]);
+  });
+
+  it("Spam: con spam_at y fuera de Papelera", () => {
+    const spam = chain();
+    applyThreadViewFilter(spam.query, "spam");
+    expect(spam.calls).toEqual([
+      { method: "is", args: ["trashed_at", null] },
+      { method: "not", args: ["spam_at", "is", null] },
     ]);
   });
 });

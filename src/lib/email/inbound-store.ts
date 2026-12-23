@@ -17,6 +17,7 @@ import {
   type ReceivingEmailContent,
 } from "./receiving-fetch";
 import { prepareStoredEmailBodies } from "./sanitize-email-html";
+import { isSenderBlocked } from "./blocklist-store";
 import { autoLinkThread } from "./lead-link";
 import { findThreadForMessage } from "./thread-match";
 import { messageIdLookupVariants, normalizeMessageId } from "./threading";
@@ -30,6 +31,9 @@ import { messageIdLookupVariants, normalizeMessageId } from "./threading";
  * Escribe con el cliente service_role (bypass RLS). Las lecturas pasan por
  * sesión y RLS (solo Admin).
  *
+ * Remitente o dominio bloqueado: el correo NO se descarta; el hilo se marca
+ * como Spam (spam_at) y no cuenta en los no leídos.
+ *
  * Si el hilo no tiene lead, intenta vincularlo con el único lead cuyo email
  * coincida con remitente/destinatarios externos (ver lead-link.ts).
  *
@@ -38,7 +42,7 @@ import { messageIdLookupVariants, normalizeMessageId } from "./threading";
  */
 
 export type StoreResult =
-  | { stored: true; threadId: string; messageId: string }
+  | { stored: true; threadId: string; messageId: string; spam?: boolean }
   | { stored: false; reason: "duplicate" | "db-error"; detail?: string };
 
 export async function storeInboundEmail(
@@ -150,16 +154,19 @@ export async function storeInboundEmail(
     ...(data.cc ?? []),
   ]);
 
+  const spam = await isSenderBlocked(admin, fromAddress);
+
   await admin
     .from("email_threads")
     .update({
       last_message_at: data.created_at ?? new Date().toISOString(),
       message_count: await countMessages(admin, threadId),
       is_read: false,
+      ...(spam ? { spam_at: new Date().toISOString() } : {}),
     })
     .eq("id", threadId);
 
-  return { stored: true, threadId, messageId: msg.id };
+  return { stored: true, threadId, messageId: msg.id, ...(spam ? { spam: true } : {}) };
 }
 
 async function findOrCreateThread(

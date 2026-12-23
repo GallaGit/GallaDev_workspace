@@ -337,3 +337,18 @@ describe("Cc y Cco", () => {
     ).toBe(false);
   });
 });
+
+describe("PATCH de hilos: spam", () => {
+  it("acepta spam booleano en hilo y en bloque", () => {
+    expect(parseThreadPatch({ spam: true })).toEqual({ ok: true, patch: { spam: true } });
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(parseThreadBulkPatch({ ids: [id], spam: false })).toEqual({
+      ok: true,
+      value: { ids: [id], patch: { spam: false } },
+    });
+  });
+
+  it("rechaza spam no booleano", () => {
+    expect(parseThreadPatch({ spam: "si" }).ok).toBe(false);
+  });
+});

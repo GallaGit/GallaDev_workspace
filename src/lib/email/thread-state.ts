@@ -9,13 +9,23 @@ import type { ThreadPatch, ThreadStatePatch } from "./email-payload";
  *   (puede coincidir con Recibidos o Archivados; no es excluyente).
  * - Archivados: archived_at con fecha y trashed_at IS NULL.
  * - Papelera: trashed_at con fecha (purga a los 30 días).
+ * - Spam: spam_at con fecha y trashed_at IS NULL (purga a los 30 días). No
+ *   cuenta en los contadores de no leídos.
  */
 
-export const THREAD_VIEWS = ["inbox", "sent", "archived", "trash"] as const;
+export const THREAD_VIEWS = ["inbox", "sent", "archived", "trash", "spam"] as const;
 export type ThreadView = (typeof THREAD_VIEWS)[number];
 
 /** Días en Papelera antes de que una purga futura pueda borrar el hilo. */
 export const TRASH_RETENTION_DAYS = 30;
+
+/** Días en Spam antes de que la purga diaria borre el hilo. */
+export const SPAM_RETENTION_DAYS = 30;
+
+/** Fecha límite: el spam anterior a ella ya está caducado (no se lista). */
+export function spamCutoffIso(now: Date = new Date()): string {
+  return new Date(now.getTime() - SPAM_RETENTION_DAYS * 86_400_000).toISOString();
+}
 
 export function parseThreadView(raw: string | null | undefined): ThreadView {
   const value = (raw ?? "").trim().toLowerCase();
@@ -28,10 +38,12 @@ export type ThreadStateRow = {
   is_read: boolean;
   archived_at?: string | null;
   trashed_at?: string | null;
+  spam_at?: string | null;
 };
 
 export function threadViewOf(thread: ThreadStateRow): ThreadView {
   if (thread.trashed_at) return "trash";
+  if (thread.spam_at) return "spam";
   if (thread.archived_at) return "archived";
   return "inbox";
 }
@@ -44,7 +56,7 @@ export function threadStaysInView(
   thread: ThreadStateRow,
   view: ThreadView,
 ): boolean {
-  if (view === "sent") return !thread.trashed_at;
+  if (view === "sent") return !thread.trashed_at && !thread.spam_at;
   return threadViewOf(thread) === view;
 }
 
@@ -54,6 +66,7 @@ export type ThreadDbPatch = {
   lead_link_source?: "manual" | "auto" | null;
   archived_at?: string | null;
   trashed_at?: string | null;
+  spam_at?: string | null;
 };
 
 /**
@@ -85,6 +98,10 @@ export function threadDbPatch(
   if (patch.trashed !== undefined) {
     db.trashed_at = patch.trashed ? stamp : null;
   }
+  if (patch.spam !== undefined) {
+    db.spam_at = patch.spam ? stamp : null;
+    if (patch.spam && patch.trashed === undefined) db.trashed_at = null;
+  }
   return db;
 }
 
@@ -105,6 +122,7 @@ export const EMPTY_UNREAD_COUNTS: UnreadCounts = {
   sent: 0,
   archived: 0,
   trash: 0,
+  spam: 0,
 };
 
 /** Texto del contador: vacío si 0, «99+» por encima de 99. */
@@ -152,7 +170,16 @@ export function formatThreadDate(
 /** Toast tras una acción de bandeja; null si no hace falta (leído/no leído). */
 export function stateToastKey(
   patch: ThreadStatePatch,
-): "archivedToast" | "trashedToast" | "restoredToast" | "inboxToast" | null {
+):
+  | "archivedToast"
+  | "trashedToast"
+  | "restoredToast"
+  | "inboxToast"
+  | "spamToast"
+  | "notSpamToast"
+  | null {
+  if (patch.spam === true) return "spamToast";
+  if (patch.spam === false) return "notSpamToast";
   if (patch.trashed === true) return "trashedToast";
   if (patch.trashed === false) return "restoredToast";
   if (patch.archived === true) return "archivedToast";

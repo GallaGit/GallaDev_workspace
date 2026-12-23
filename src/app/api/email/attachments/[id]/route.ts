@@ -9,6 +9,7 @@ import {
   isPreviewableContentType,
   resolveAttachmentDownload,
 } from "@/lib/email/attachment-download";
+import { classifyAttachment } from "@/lib/email/attachment-safety";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,13 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX = 30;
+
+const BLOCKED_BODY = {
+  ok: false,
+  error:
+    "Adjunto bloqueado: este tipo de archivo puede contener código malicioso y no se puede descargar.",
+  reason: "blocked",
+} as const;
 
 /**
  * GET /api/email/attachments/[id]
@@ -87,6 +95,15 @@ async function getAttachment(request: Request, ctx: Ctx) {
         { ok: false, error: body.error, reason: result.reason },
         { status: body.status },
       );
+    }
+
+    if (
+      classifyAttachment({
+        filename: result.filename,
+        contentType: result.contentType,
+      }).level === "blocked"
+    ) {
+      return NextResponse.json(BLOCKED_BODY, { status: 403 });
     }
 
     return NextResponse.json({

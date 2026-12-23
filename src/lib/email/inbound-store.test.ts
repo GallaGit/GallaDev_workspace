@@ -44,6 +44,7 @@ function mockAdmin(opts: {
   insertMessageError?: { code?: string; message?: string } | null;
   insertThread?: { id: string } | null;
   messageCount?: number;
+  blocked?: { kind: "address" | "domain"; value: string }[];
 } = {}) {
   const existingMessage = opts.existingMessage ?? null;
   const existingThreadByRef = opts.existingThreadByRef ?? null;
@@ -130,13 +131,20 @@ function mockAdmin(opts: {
       if (table === "email_attachments") {
         return { insert: attachmentInsert };
       }
+      if (table === "email_blocked_senders") {
+        return {
+          select: vi.fn().mockResolvedValue({ data: opts.blocked ?? [], error: null }),
+        };
+      }
       return {};
     }),
     _messageInsert: messageInsert,
+    _threadUpdate: threadUpdate,
     _attachmentInsert: attachmentInsert,
     _threadInsert: threadInsert,
   } as unknown as Parameters<typeof storeInboundEmail>[0] & {
     _messageInsert: ReturnType<typeof vi.fn>;
+    _threadUpdate: ReturnType<typeof vi.fn>;
     _attachmentInsert: ReturnType<typeof vi.fn>;
     _threadInsert: ReturnType<typeof vi.fn>;
   };
@@ -161,6 +169,37 @@ describe("storeInboundEmail", () => {
     persistInboundAttachments.mockReset();
     persistInboundAttachments.mockResolvedValue(undefined);
     autoLinkThread.mockClear();
+  });
+
+  it("remitente bloqueado: el correo se guarda y el hilo va a Spam (no se descarta)", async () => {
+    fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+    const admin = mockAdmin({ blocked: [{ kind: "address", value: "client@example.com" }] });
+    const result = await storeInboundEmail(admin, baseEvent);
+    expect(result).toMatchObject({ stored: true, spam: true });
+    expect(admin._messageInsert).toHaveBeenCalledTimes(1);
+    const update = admin._threadUpdate.mock.calls[0][0];
+    expect(update.spam_at).toEqual(expect.any(String));
+  });
+
+  it("dominio bloqueado: también va a Spam", async () => {
+    fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+    const admin = mockAdmin({ blocked: [{ kind: "domain", value: "example.com" }] });
+    const result = await storeInboundEmail(admin, baseEvent);
+    expect(result).toMatchObject({ stored: true, spam: true });
+  });
+
+  it("remitente no bloqueado: sin spam_at", async () => {
+    fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+    const admin = mockAdmin({ blocked: [{ kind: "domain", value: "otro.com" }] });
+    const result = await storeInboundEmail(admin, baseEvent);
+    expect(result).not.toHaveProperty("spam");
+    expect(admin._threadUpdate.mock.calls[0][0]).not.toHaveProperty("spam_at");
+  });
+
+  it("si la lectura de bloqueos falla, el correo entra como normal", async () => {
+    fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+    const result = await storeInboundEmail(mockAdmin(), baseEvent);
+    expect(result.stored).toBe(true);
   });
 
   it("intenta vincular el hilo con remitente y destinatarios (to/cc)", async () => {
