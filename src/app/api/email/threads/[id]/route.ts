@@ -1,3 +1,4 @@
+import { applySpamLearning } from "@/lib/email/spam-learning-store";
 import { NextResponse } from "next/server";
 import { requireCorreoAccess } from "@/lib/api-auth";
 import { withJsonErrors } from "@/lib/api-handler";
@@ -133,6 +134,9 @@ async function patchThread(request: Request, ctx: Ctx) {
       );
     }
 
+    await applySpamLearning(supabase, parsed.patch.spam, [
+      (thread as { from_address?: string | null }).from_address,
+    ]);
     await logEmailThreadChange(
       [id],
       parsed.patch,

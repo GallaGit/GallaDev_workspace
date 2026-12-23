@@ -564,7 +564,9 @@
       "unblockAria": "Desbloquear {value}",
       "loadError": "No se pudo cargar la lista de bloqueos",
       "unblockError": "No se pudo desbloquear",
-      "unblocked": "Desbloqueado"
+      "unblocked": "Desbloqueado",
+      "learned": "Aprendido",
+      "learnedHint": "Se aprendió al marcar un hilo como spam. Bórralo para que ese remitente vuelva a Recibidos."
     },
     "rulesPanel": {
       "title": "Reglas de Correo",

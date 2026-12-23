@@ -7,10 +7,15 @@
 export const BLOCK_KINDS = ["address", "domain"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
+export const BLOCK_SOURCES = ["manual", "learned"] as const;
+export type BlockSource = (typeof BLOCK_SOURCES)[number];
+
 export type BlockedSender = {
   id: string;
   kind: BlockKind;
   value: string;
+  /** manual = bloqueo del usuario; learned = aprendido al marcar spam. */
+  source?: BlockSource;
   created_at: string;
 };
 
