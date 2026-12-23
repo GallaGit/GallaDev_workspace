@@ -3,7 +3,7 @@
 import type { ThreadView } from "./thread-state";
 
 export const THREAD_LIST_COLUMNS =
-  "id, subject, from_address, from_name, mailbox_address, last_message_at, is_read, message_count, lead_id, created_at, archived_at, trashed_at, last_snippet, has_attachments";
+  "id, subject, from_address, from_name, mailbox_address, last_message_at, is_read, message_count, lead_id, created_at, archived_at, trashed_at, spam_at, last_snippet, has_attachments";
 
 /** Select de lista: Enviados exige un inner join a mensajes outbound. */
 export function threadListSelect(view: ThreadView, scope: "view" | "all"): string {
@@ -34,12 +34,17 @@ export function applyThreadViewFilter<Q extends FilterQuery<Q>>(
   view: ThreadView,
 ): Q {
   if (view === "sent") {
-    return query.eq("email_messages.direction", "outbound").is("trashed_at", null);
+    return query
+      .eq("email_messages.direction", "outbound")
+      .is("trashed_at", null)
+      .is("spam_at", null);
   }
   if (view === "trash") {
     return query.not("trashed_at", "is", null);
   }
   query = query.is("trashed_at", null);
+  if (view === "spam") return query.not("spam_at", "is", null);
+  query = query.is("spam_at", null);
   return view === "archived"
     ? query.not("archived_at", "is", null)
     : query.is("archived_at", null);

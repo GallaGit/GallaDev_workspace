@@ -553,6 +553,18 @@
       "networkError": "Error de red al guardar la firma",
       "saved": "Firma guardada",
       "save": "Guardar firma"
+    },
+    "blockedPanel": {
+      "title": "Remitentes bloqueados",
+      "description": "Su correo no se descarta: se guarda en Spam. Desbloquea para que vuelva a Recibidos.",
+      "empty": "No hay remitentes bloqueados.",
+      "address": "Dirección",
+      "domain": "Dominio",
+      "unblock": "Desbloquear",
+      "unblockAria": "Desbloquear {value}",
+      "loadError": "No se pudo cargar la lista de bloqueos",
+      "unblockError": "No se pudo desbloquear",
+      "unblocked": "Desbloqueado"
     }
   },
   "correo": {
@@ -676,7 +688,8 @@
       "inbox": "Recibidos",
       "sent": "Enviados",
       "archived": "Archivados",
-      "trash": "Papelera"
+      "trash": "Papelera",
+      "spam": "Spam"
     },
     "unreadBadge": "{count} sin leer",
     "hasAttachments": "Tiene adjuntos",
@@ -728,7 +741,55 @@
     },
     "linkSourceAuto": "automático",
     "linkSourceManual": "manual",
-    "linkSourceHint": "Vinculación automática: el email coincide con un único lead. Usa «Cambiar lead» para corregirla."
+    "linkSourceHint": "Vinculación automática: el email coincide con un único lead. Usa «Cambiar lead» para corregirla.",
+    "emptySpam": "No hay correo en Spam.",
+    "spamNotice": "El spam se borra definitivamente a los {days} días. Los enlaces y los adjuntos están desactivados.",
+    "markSpam": "Marcar como spam",
+    "notSpam": "No es spam",
+    "spamToast": "Hilo movido a Spam",
+    "notSpamToast": "Hilo movido a Recibidos",
+    "spamBanner": "Este hilo está en Spam. Los enlaces y los adjuntos están desactivados.",
+    "spamReveal": "Mostrar enlaces y adjuntos",
+    "spamRevealWarning": "Solo si estás seguro de que el mensaje es legítimo.",
+    "block": {
+      "button": "Bloquear remitente",
+      "title": "Bloquear remitente",
+      "description": "Los próximos correos de este remitente no se descartan: se guardarán en Spam.",
+      "address": "Solo esta dirección ({address})",
+      "domain": "Todo el dominio ({domain})",
+      "confirm": "Bloquear",
+      "cancel": "Cancelar",
+      "done": "Remitente bloqueado. Sus correos irán a Spam.",
+      "error": "No se pudo bloquear al remitente"
+    },
+    "links": {
+      "title": "Enlaces del mensaje ({count})",
+      "hint": "Comprueba el dominio real antes de abrir un enlace.",
+      "destination": "Destino: {domain}",
+      "open": "Abrir enlace a {domain}",
+      "disabled": "Desactivado en Spam",
+      "warnSender": "El dominio no coincide con el del remitente.",
+      "warnText": "El texto del enlace muestra otro dominio.",
+      "warnIp": "El destino es una dirección IP.",
+      "warnPunycode": "El dominio usa caracteres que pueden imitar a otro.",
+      "confirmTitle": "Este enlace puede ser engañoso",
+      "confirmOpen": "Abrir de todos modos",
+      "cancel": "Cancelar"
+    },
+    "attachmentSafety": {
+      "blocked": "Bloqueado",
+      "blockedTitle": "Adjunto bloqueado: este tipo de archivo puede contener código malicioso.",
+      "blockedReason": {
+        "extension": "Extensión peligrosa",
+        "double-extension": "Doble extensión sospechosa",
+        "content-type": "El tipo del archivo es ejecutable",
+        "hidden-characters": "El nombre oculta caracteres"
+      },
+      "archiveWarning": "Los archivos comprimidos pueden contener programas peligrosos. Descárgalo solo si confías en el remitente.",
+      "archiveConfirm": "Descargar de todos modos",
+      "cancel": "Cancelar",
+      "disabledSpam": "Desactivado en Spam"
+    }
   },
   "duplicates": {
     "title": "Duplicados",

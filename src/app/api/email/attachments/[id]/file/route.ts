@@ -20,6 +20,7 @@ import {
   isInlineContentType,
   safeResponseContentType,
 } from "@/lib/email/attachment-proxy";
+import { classifyAttachment } from "@/lib/email/attachment-safety";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,13 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX = 30;
+
+const BLOCKED_BODY = {
+  ok: false,
+  error:
+    "Adjunto bloqueado: este tipo de archivo puede contener código malicioso y no se puede descargar.",
+  reason: "blocked",
+} as const;
 
 const ERRORS = {
   "not-found": { status: 404, error: "Adjunto no encontrado" },
@@ -90,8 +98,20 @@ async function getAttachmentFile(request: Request, ctx: Ctx) {
 
     // Storage primero: se autoriza la fila con la sesión (RLS) antes de usar
     // el cliente admin, que es el único con acceso al bucket privado.
+    const context = await resolveAttachmentContext(supabase, id);
+    if (
+      context &&
+      classifyAttachment({
+        filename: context.filename,
+        contentType: context.contentType,
+      }).level === "blocked"
+    ) {
+      return NextResponse.json(BLOCKED_BODY, {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     const bucket = attachmentsBucket();
-    const context = bucket ? await resolveAttachmentContext(supabase, id) : null;
     let stored: Blob | null = null;
     if (bucket && context?.storagePath && isPersistedStoragePath(context.storagePath)) {
       let admin: ReturnType<typeof createSupabaseAdminClient>;
@@ -122,6 +142,17 @@ async function getAttachmentFile(request: Request, ctx: Ctx) {
 
     const result = await resolveAttachmentDownload(supabase, id);
     if (!result.ok) return errorResponse(result.reason);
+    if (
+      classifyAttachment({
+        filename: result.filename,
+        contentType: result.contentType,
+      }).level === "blocked"
+    ) {
+      return NextResponse.json(BLOCKED_BODY, {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
 
     const upstream = await fetchTrustedUpstream(result.downloadUrl);
     if (!upstream.ok) {

@@ -217,7 +217,7 @@ describe("Correo: bandeja tipo Gmail en la barra de correo", () => {
     const views = within(sidebar).getByRole("navigation", { name: "Bandejas" });
     expect(
       within(views).getAllByRole("link").map((l) => l.textContent?.replace(/\d+$/, "")),
-    ).toEqual(["Recibidos", "Enviados", "Archivados", "Papelera", "Borradores"]);
+    ).toEqual(["Recibidos", "Enviados", "Archivados", "Papelera", "Spam", "Borradores"]);
     const accounts = within(sidebar).getByRole("region", { name: "Cuentas" });
     expect(
       within(accounts).getAllByRole("link").map((l) => l.textContent),

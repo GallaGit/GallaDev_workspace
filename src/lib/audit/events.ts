@@ -63,7 +63,9 @@ export async function logEmailThreadChange(
 ): Promise<void> {
   const linked = patch.lead_id !== undefined;
   const stateChange =
-    patch.archived !== undefined || patch.trashed !== undefined;
+    patch.archived !== undefined ||
+    patch.trashed !== undefined ||
+    patch.spam !== undefined;
   if (!linked && !stateChange) return;
   const actor = await getApiSession();
   if (!actor) return;
@@ -81,16 +83,27 @@ export async function logEmailThreadChange(
     }
     if (stateChange) {
       const state =
-        patch.trashed !== undefined
-          ? patch.trashed ? "trashed" : "restored"
-          : patch.archived ? "archived" : "unarchived";
+        patch.spam !== undefined
+          ? patch.spam ? "spam" : "not_spam"
+          : patch.trashed !== undefined
+            ? patch.trashed ? "trashed" : "restored"
+            : patch.archived ? "archived" : "unarchived";
       await logAudit({
         actor,
         action: "email.archived",
         entity: "email_thread",
         entityId: threadId,
         leadId,
-        diff: { fields: [patch.trashed !== undefined ? "trashed" : "archived"], meta: { state } },
+        diff: {
+          fields: [
+            patch.spam !== undefined
+              ? "spam"
+              : patch.trashed !== undefined
+                ? "trashed"
+                : "archived",
+          ],
+          meta: { state },
+        },
       });
     }
   }

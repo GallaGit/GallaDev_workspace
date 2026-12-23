@@ -15,7 +15,7 @@ describe("StateActionButtons", () => {
   it("Recibidos: no leído, archivar, papelera", () => {
     const onAction = vi.fn();
     renderWithIntl(<StateActionButtons view="inbox" isRead onAction={onAction} />);
-    expect(labels()).toEqual(["Marcar como no leído", "Archivar", "Mover a la papelera"]);
+    expect(labels()).toEqual(["Marcar como no leído", "Archivar", "Marcar como spam", "Mover a la papelera"]);
     fireEvent.click(screen.getByRole("button", { name: "Archivar" }));
     expect(onAction).toHaveBeenLastCalledWith({ archived: true });
     fireEvent.click(screen.getByRole("button", { name: "Marcar como no leído" }));
@@ -25,7 +25,7 @@ describe("StateActionButtons", () => {
   it("Archivados: mover a Recibidos", () => {
     const onAction = vi.fn();
     renderWithIntl(<StateActionButtons view="archived" isRead={false} onAction={onAction} />);
-    expect(labels()).toEqual(["Marcar como leído", "Mover a Recibidos", "Mover a la papelera"]);
+    expect(labels()).toEqual(["Marcar como leído", "Mover a Recibidos", "Marcar como spam", "Mover a la papelera"]);
     fireEvent.click(screen.getByRole("button", { name: "Mover a Recibidos" }));
     expect(onAction).toHaveBeenLastCalledWith({ archived: false });
   });
@@ -33,9 +33,24 @@ describe("StateActionButtons", () => {
   it("Enviados: archivar y papelera, como Recibidos", () => {
     const onAction = vi.fn();
     renderWithIntl(<StateActionButtons view="sent" isRead onAction={onAction} />);
-    expect(labels()).toEqual(["Marcar como no leído", "Archivar", "Mover a la papelera"]);
+    expect(labels()).toEqual(["Marcar como no leído", "Archivar", "Marcar como spam", "Mover a la papelera"]);
     fireEvent.click(screen.getByRole("button", { name: "Archivar" }));
     expect(onAction).toHaveBeenLastCalledWith({ archived: true });
+  });
+
+  it("Recibidos: «Marcar como spam» envía spam: true", () => {
+    const onAction = vi.fn();
+    renderWithIntl(<StateActionButtons view="inbox" isRead onAction={onAction} />);
+    fireEvent.click(screen.getByRole("button", { name: "Marcar como spam" }));
+    expect(onAction).toHaveBeenLastCalledWith({ spam: true });
+  });
+
+  it("Spam: «No es spam» y papelera, sin archivar ni marcar de nuevo", () => {
+    const onAction = vi.fn();
+    renderWithIntl(<StateActionButtons view="spam" isRead onAction={onAction} />);
+    expect(labels()).toEqual(["Marcar como no leído", "No es spam", "Mover a la papelera"]);
+    fireEvent.click(screen.getByRole("button", { name: "No es spam" }));
+    expect(onAction).toHaveBeenLastCalledWith({ spam: false });
   });
 
   it("Papelera: restaurar en vez de papelera", () => {
