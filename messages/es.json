@@ -565,6 +565,39 @@
       "loadError": "No se pudo cargar la lista de bloqueos",
       "unblockError": "No se pudo desbloquear",
       "unblocked": "Desbloqueado"
+    },
+    "rulesPanel": {
+      "title": "Reglas de Correo",
+      "description": "Se aplican al recibir un correo. Nunca se descarta: va a Spam o a la Papelera.",
+      "ifLabel": "Si el",
+      "valueLabel": "contiene",
+      "valuePlaceholder": "p. ej. promo",
+      "thenLabel": "Mover a",
+      "hint": "Mínimo {min} caracteres; no distingue mayúsculas. Si coinciden varias, gana Papelera.",
+      "field": {
+        "sender": "remitente",
+        "domain": "dominio",
+        "subject": "asunto"
+      },
+      "action": {
+        "spam": "Spam",
+        "trash": "Papelera"
+      },
+      "add": "Añadir regla",
+      "save": "Guardar cambios",
+      "cancel": "Cancelar",
+      "edit": "Editar",
+      "delete": "Borrar",
+      "editAria": "Editar la regla «{value}»",
+      "deleteAria": "Borrar la regla «{value}»",
+      "empty": "No hay reglas.",
+      "ruleText": "Si el {field} contiene «{value}» → {action}",
+      "loadError": "No se pudieron cargar las reglas",
+      "saveError": "No se pudo guardar la regla",
+      "deleteError": "No se pudo borrar la regla",
+      "created": "Regla creada",
+      "updated": "Regla actualizada",
+      "deleted": "Regla borrada"
     }
   },
   "correo": {
@@ -797,6 +830,24 @@
       "archiveConfirm": "Descargar de todos modos",
       "cancel": "Cancelar",
       "disabledSpam": "Desactivado en Spam"
+    },
+    "auth": {
+      "title": "Autenticación del remitente",
+      "noData": "sin datos",
+      "pass": "correcto",
+      "fail": "fallo",
+      "neutral": "sin política",
+      "unknown": "sin datos",
+      "bannerTitle": "Correo sospechoso",
+      "reason": {
+        "spf-fail": "SPF falló: el servidor que lo envió no está autorizado por el dominio.",
+        "dkim-fail": "DKIM falló: la firma del dominio no es válida.",
+        "dmarc-fail": "DMARC falló: el dominio no valida este correo.",
+        "from-misaligned": "El remitente real (Return-Path) es de otro dominio y no hay firma DKIM alineada.",
+        "reply-to-mismatch": "Las respuestas irían a otro dominio ({domain}) distinto del remitente."
+      },
+      "badge": "Sospechoso",
+      "badgeAria": "Correo sospechoso: revisa la autenticación"
     }
   },
   "duplicates": {

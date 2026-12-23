@@ -7,7 +7,10 @@ const autoLinkThread = vi.hoisted(() =>
   vi.fn(async () => ({ status: "skipped", reason: "no-match" })),
 );
 
+const isSenderOverRate = vi.hoisted(() => vi.fn(async () => false));
+
 vi.mock("./thread-match", () => ({ findThreadForMessage }));
+vi.mock("./sender-rate-store", () => ({ isSenderOverRate }));
 vi.mock("./attachment-persist", () => ({ persistInboundAttachments }));
 vi.mock("./lead-link", () => ({ autoLinkThread }));
 
@@ -45,6 +48,7 @@ function mockAdmin(opts: {
   insertThread?: { id: string } | null;
   messageCount?: number;
   blocked?: { kind: "address" | "domain"; value: string }[];
+  filterRules?: { id: string; field: string; value: string; action: string; created_at: string }[];
 } = {}) {
   const existingMessage = opts.existingMessage ?? null;
   const existingThreadByRef = opts.existingThreadByRef ?? null;
@@ -136,6 +140,13 @@ function mockAdmin(opts: {
           select: vi.fn().mockResolvedValue({ data: opts.blocked ?? [], error: null }),
         };
       }
+      if (table === "email_filter_rules") {
+        return {
+          select: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: opts.filterRules ?? [], error: null }),
+          }),
+        };
+      }
       return {};
     }),
     _messageInsert: messageInsert,
@@ -169,6 +180,139 @@ describe("storeInboundEmail", () => {
     persistInboundAttachments.mockReset();
     persistInboundAttachments.mockResolvedValue(undefined);
     autoLinkThread.mockClear();
+    isSenderOverRate.mockReset();
+    isSenderOverRate.mockResolvedValue(false);
+  });
+
+  describe("autenticación, límite por remitente y reglas de usuario", () => {
+    const rule = (field: string, value: string, action: string) => ({
+      id: "r1",
+      field,
+      value,
+      action,
+      created_at: "2026-12-01T00:00:00Z",
+    });
+
+    it("guarda SPF/DKIM/DMARC y Reply-To de la Receiving API", async () => {
+      fetchReceivingEmail.mockResolvedValue({
+        ok: true,
+        data: {
+          html: null,
+          text: "x",
+          headers: { "return-path": "<bounce@example.com>" },
+          authentication: { spf: "pass", dkim: "pass", dmarc: "pass" },
+          replyTo: ["Otro <Otro@Dominio.com>"],
+          messageId: null,
+          attachments: [],
+        },
+      });
+      const admin = mockAdmin();
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).not.toHaveProperty("spam");
+      expect(admin._messageInsert.mock.calls[0][0]).toMatchObject({
+        auth_results: { spf: "pass", dkim: "pass", dmarc: "pass", return_path: "example.com" },
+        reply_to_addresses: ["otro@dominio.com"],
+      });
+    });
+
+    it("DMARC en fail: el correo se guarda y va a Spam", async () => {
+      fetchReceivingEmail.mockResolvedValue({
+        ok: true,
+        data: {
+          html: null,
+          text: "x",
+          headers: null,
+          authentication: { spf: "fail", dkim: "fail", dmarc: "fail" },
+          replyTo: [],
+          messageId: null,
+          attachments: [],
+        },
+      });
+      const admin = mockAdmin();
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).toMatchObject({ stored: true, spam: true });
+      expect(admin._threadUpdate.mock.calls[0][0].spam_at).toEqual(expect.any(String));
+    });
+
+    it("SPF fail sin DMARC fail no va a Spam (solo se marca como sospechoso en la vista)", async () => {
+      fetchReceivingEmail.mockResolvedValue({
+        ok: true,
+        data: {
+          html: null,
+          text: "x",
+          headers: null,
+          authentication: { spf: "fail", dkim: "gray", dmarc: "gray" },
+          replyTo: [],
+          messageId: null,
+          attachments: [],
+        },
+      });
+      const admin = mockAdmin();
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).not.toHaveProperty("spam");
+    });
+
+    it("sin datos de autenticación: entra como normal", async () => {
+      fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+      const admin = mockAdmin();
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).not.toHaveProperty("spam");
+      expect(admin._messageInsert.mock.calls[0][0].auth_results).toMatchObject({
+        spf: "unknown",
+        dkim: "unknown",
+        dmarc: "unknown",
+      });
+    });
+
+    it("límite por remitente superado: va a Spam, no se descarta", async () => {
+      fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+      isSenderOverRate.mockResolvedValue(true);
+      const admin = mockAdmin();
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).toMatchObject({ stored: true, spam: true });
+      expect(admin._messageInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it("regla «asunto contiene → Spam»", async () => {
+      fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+      const admin = mockAdmin({ filterRules: [rule("subject", "hello", "spam")] });
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).toMatchObject({ stored: true, spam: true });
+    });
+
+    it("regla «dominio contiene → Papelera»: trashed_at y sin spam_at", async () => {
+      fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+      const admin = mockAdmin({ filterRules: [rule("domain", "example", "trash")] });
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).not.toHaveProperty("spam");
+      const update = admin._threadUpdate.mock.calls[0][0];
+      expect(update.trashed_at).toEqual(expect.any(String));
+      expect(update).not.toHaveProperty("spam_at");
+    });
+
+    it("regla que no coincide: sin cambios", async () => {
+      fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+      const admin = mockAdmin({ filterRules: [rule("sender", "nadie@", "trash")] });
+      await storeInboundEmail(admin, baseEvent);
+      const update = admin._threadUpdate.mock.calls[0][0];
+      expect(update).not.toHaveProperty("trashed_at");
+      expect(update).not.toHaveProperty("spam_at");
+    });
+
+    it("columnas de autenticación sin migrar: reintenta sin ellas y el correo entra", async () => {
+      fetchReceivingEmail.mockResolvedValue({ ok: false, errorName: "x" });
+      const admin = mockAdmin();
+      admin._messageInsert
+        .mockReturnValueOnce({
+          select: () => ({
+            single: async () => ({ data: null, error: { code: "42703", message: "column" } }),
+          }),
+        });
+      const result = await storeInboundEmail(admin, baseEvent);
+      expect(result).toMatchObject({ stored: true });
+      expect(admin._messageInsert).toHaveBeenCalledTimes(2);
+      expect(admin._messageInsert.mock.calls[1][0]).not.toHaveProperty("auth_results");
+    });
   });
 
   it("remitente bloqueado: el correo se guarda y el hilo va a Spam (no se descarta)", async () => {

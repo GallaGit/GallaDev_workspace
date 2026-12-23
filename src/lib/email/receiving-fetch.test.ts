@@ -81,6 +81,8 @@ describe("fetchReceivingEmail", () => {
         text: "Hi",
         headers: { "in-reply-to": "<p@x.com>" },
         message_id: "<m@x.com>",
+        reply_to: ["r@x.com"],
+        authentication: { spf: "pass", dkim: "fail", dmarc: "gray" },
         attachments: [
           {
             id: "att-1",
@@ -102,6 +104,8 @@ describe("fetchReceivingEmail", () => {
         html: "<p>Hi</p>",
         text: "Hi",
         headers: { "in-reply-to": "<p@x.com>" },
+        authentication: { spf: "pass", dkim: "fail", dmarc: "gray" },
+        replyTo: ["r@x.com"],
         messageId: "<m@x.com>",
         attachments: [
           {

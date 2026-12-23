@@ -565,6 +565,39 @@
       "loadError": "Could not load the block list",
       "unblockError": "Could not unblock",
       "unblocked": "Unblocked"
+    },
+    "rulesPanel": {
+      "title": "Mail rules",
+      "description": "Applied when an email arrives. Nothing is discarded: it goes to Spam or Trash.",
+      "ifLabel": "If the",
+      "valueLabel": "contains",
+      "valuePlaceholder": "e.g. promo",
+      "thenLabel": "Move to",
+      "hint": "At least {min} characters; case-insensitive. If several match, Trash wins.",
+      "field": {
+        "sender": "sender",
+        "domain": "domain",
+        "subject": "subject"
+      },
+      "action": {
+        "spam": "Spam",
+        "trash": "Trash"
+      },
+      "add": "Add rule",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "delete": "Delete",
+      "editAria": "Edit rule \"{value}\"",
+      "deleteAria": "Delete rule \"{value}\"",
+      "empty": "No rules.",
+      "ruleText": "If the {field} contains \"{value}\" → {action}",
+      "loadError": "Could not load the rules",
+      "saveError": "Could not save the rule",
+      "deleteError": "Could not delete the rule",
+      "created": "Rule created",
+      "updated": "Rule updated",
+      "deleted": "Rule deleted"
     }
   },
   "correo": {
@@ -797,6 +830,24 @@
       "archiveConfirm": "Download anyway",
       "cancel": "Cancel",
       "disabledSpam": "Disabled in Spam"
+    },
+    "auth": {
+      "title": "Sender authentication",
+      "noData": "no data",
+      "pass": "pass",
+      "fail": "fail",
+      "neutral": "no policy",
+      "unknown": "no data",
+      "bannerTitle": "Suspicious email",
+      "reason": {
+        "spf-fail": "SPF failed: the sending server is not authorised by the domain.",
+        "dkim-fail": "DKIM failed: the domain signature is not valid.",
+        "dmarc-fail": "DMARC failed: the domain does not validate this email.",
+        "from-misaligned": "The real sender (Return-Path) is on another domain and there is no aligned DKIM signature.",
+        "reply-to-mismatch": "Replies would go to a different domain ({domain}) than the sender."
+      },
+      "badge": "Suspicious",
+      "badgeAria": "Suspicious email: check the authentication"
     }
   },
   "duplicates": {
