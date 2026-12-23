@@ -12,9 +12,9 @@ describe("migración de Spam y remitentes bloqueados", () => {
     .filter((line) => !line.trim().startsWith("--"))
     .join("\n");
 
-  it("es el archivo más reciente y no reescribe migraciones anteriores", () => {
-    const names = readdirSync(migrationsDir).filter((n) => n.endsWith(".sql")).sort();
-    expect(names[names.length - 1]).toBe(fileName);
+  it("existe y no se renombra (las migraciones posteriores van en archivos nuevos)", () => {
+    const names = readdirSync(migrationsDir).filter((n) => n.endsWith(".sql"));
+    expect(names).toContain(fileName);
   });
 
   it("indica que se aplica a mano antes de desplegar", () => {

@@ -14,6 +14,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SenderAuthRow, SuspiciousBanner } from "./sender-auth-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LinkLeadDialog } from "@/components/correo/link-lead-dialog";
 import { BlockSenderDialog } from "@/components/correo/block-sender-dialog";
@@ -253,6 +254,7 @@ export function ThreadView({
             )}
           </div>
         ) : null}
+        {!loading ? <SuspiciousBanner messages={messages} /> : null}
         {loading ? (
           <div className="space-y-4">
             <Skeleton variant="card" lines={4} />
@@ -361,6 +363,8 @@ function MessageCard({
           </span>
         )}
       </div>
+
+      {!isOutbound ? <SenderAuthRow message={message} /> : null}
 
       {message.body_html ? (
         <div className="relative">

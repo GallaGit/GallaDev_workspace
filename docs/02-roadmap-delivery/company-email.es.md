@@ -388,7 +388,7 @@ Por qué un query y no `/correo/hola/recibidos`: la carpeta y el buzón ya son e
 
 ## 10. Phishing y enlaces externos
 
-> **Estado:** mejoras 1 y 3 implementadas (ver «Implementado: protección del buzón»); 2 y 4 siguen en propuesta. No incluye datos personales (direcciones, número de envío, dominio malicioso ni cuerpo del mensaje).
+> **Estado:** mejoras 1, 2 y 3 implementadas (ver «Implementado: protección del buzón» y la sección 12); la 4 sigue en propuesta. No incluye datos personales (direcciones, número de envío, dominio malicioso ni cuerpo del mensaje).
 
 ### Caso del 14 dic 2026
 
@@ -405,7 +405,7 @@ La configuración actual de sanitize-html está en `src/lib/email/sanitize-email
 | # | Mejora | Prioridad | Estado |
 |---|--------|-----------|--------|
 | 1 | Antes de abrir un enlace externo, o al pasar el cursor, mostrar el dominio real y avisar cuando no coincida con el dominio del remitente ni con el texto visible del enlace. Valorar una página o modal intermedio de confirmación. | A decidir con el propietario | Propuesta |
-| 2 | Mostrar los resultados de SPF/DKIM/DMARC a partir de las cabeceras `Authentication-Results` del inbound de Resend, si llegan, y marcar como sospechoso lo que falle o venga de un dominio no alineado. | A decidir con el propietario | Propuesta |
+| 2 | Mostrar los resultados de SPF/DKIM/DMARC a partir de las cabeceras `Authentication-Results` del inbound de Resend, si llegan, y marcar como sospechoso lo que falle o venga de un dominio no alineado. | A decidir con el propietario | Implementada (sección 12) |
 | 3 | Forzar en todos los enlaces externos `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"` desde `transformTags` de la configuración de sanitize-html, no a mano. | A decidir con el propietario | Propuesta |
 | 4 | Opcional: botón «Marcar como phishing/spam» y banner de aviso cuando se cumplan señales típicas (urgencia, dominio del enlace distinto al del remitente). | A decidir con el propietario | Propuesta |
 
@@ -417,11 +417,11 @@ La configuración actual de sanitize-html está en `src/lib/email/sanitize-email
 - [ ] La decisión sobre página o modal intermedio queda registrada; si se implementa, hay que confirmar para abrir.
 - [ ] Tests cubren dominios coincidentes, no coincidentes y texto visible que parece una URL distinta.
 
-**Mejora 2 — SPF/DKIM/DMARC**
-- [ ] Si llega `Authentication-Results`, el hilo muestra el resultado de SPF, DKIM y DMARC.
-- [ ] Un fallo o un dominio no alineado marca el mensaje como sospechoso.
-- [ ] Si la cabecera no llega, se indica «sin datos» y no se marca como fallo.
-- [ ] Tests con cabeceras de ejemplo (pass, fail, ausente).
+**Mejora 2 — SPF/DKIM/DMARC** (hecho, sección 12)
+- [x] El hilo muestra el resultado de SPF, DKIM y DMARC (de la Receiving API de Resend; `Authentication-Results` como respaldo).
+- [x] Un fallo, un remitente no alineado o un Reply-To de otro dominio marca el mensaje como sospechoso.
+- [x] Si no llegan datos, se indica «sin datos» y no se marca como fallo.
+- [x] Tests con casos pass, fail y ausente.
 
 **Mejora 3 — Atributos forzados en `transformTags`**
 - [ ] Todo `<a>` externo sale con `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"`, aunque el original traiga otros valores.
@@ -443,7 +443,7 @@ El buzón no tiene antivirus, así que se protege en tres capas. Migración nuev
 - **Adjuntos peligrosos** (`src/lib/email/attachment-safety.ts`). Se bloquean (403 en `/api/email/attachments/[id]` y `/file`, además de mostrarse tachados en la UI): exe, com, scr, pif, msi, dll, jar, bat, cmd, ps1, vbs, js, wsf, hta, lnk, reg, iso, img, html/htm, svg, docm/xlsm/pptm y variantes con macros; dobles extensiones (`factura.pdf.exe`, `factura.exe.pdf`); nombres con caracteres de control (RLO, cero-ancho); y tipos MIME declarados ejecutables o de web activa aunque la extensión parezca inocua. Los zip, rar y 7z (y tar/gz) piden una confirmación antes de descargarse. Limitación: no se inspecciona el contenido real del fichero (sin antivirus ni «magic bytes»).
 - **Enlaces externos (mejoras 1 y 3).** `transformTags` fuerza `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"` en todo `<a>`; `href` sigue limitado a http, https y mailto. El iframe del correo es un sandbox sin navegación, así que los enlaces se listan bajo el mensaje con su **dominio real**; si no coincide con el del remitente, con el texto visible (que parece otra URL) o es una IP o usa punycode, se avisa y hay que confirmar antes de abrirlo (sin referrer). Decisión: confirmación en línea, sin página intermedia.
 
-Fuera de este bloque: SPF/DKIM/DMARC (mejora 2), límite por remitente, reglas de usuario y cambios de móvil/redacción.
+SPF/DKIM/DMARC, límite por remitente y reglas de usuario: ver la sección 12. Cambios de móvil/redacción: sección 11.
 
 ## 11. Espacio de lectura en móvil y cabecera de redacción en escritorio
 
@@ -468,3 +468,38 @@ Fuera de este bloque: SPF/DKIM/DMARC (mejora 2), límite por remitente, reglas d
   su campo (con foco). Si ya tienen valor (borrador, responder a todos) se
   muestran solos y su botón queda deshabilitado. Son botones nativos: accesibles
   con teclado.
+
+## 12. Autenticación del remitente, límite por remitente y reglas de usuario
+
+> Estado: **implementado** (bloque 2). Migración nueva, **a aplicar a mano antes de desplegar** (después de la del bloque 1): `supabase/migrations/20261202120000_email_auth_rate_rules.sql`.
+
+### SPF / DKIM / DMARC (mejora 2)
+
+**Qué envía Resend realmente.** El webhook `email.received` solo trae metadatos (sin cabeceras). La Receiving API (`GET /emails/receiving/:id`, que ya se llama una vez por correo) devuelve:
+
+- `authentication: { spf, dkim, dmarc }`, calculado por el servidor receptor de Resend (el remitente no puede falsificarlo). Valores: `pass`, `fail`, `gray` (none/softfail/neutral; en DKIM, sin firma o firma de otro dominio; en DMARC, no evaluado), `processing_failed`, `unknown`. Es `null` en correos recibidos antes de que existiera el campo. El SDK instalado (6.43) aún no lo tipa; se lee con un cast.
+- `reply_to` (lista) y `headers` (subconjunto de cabeceras; incluye `return-path`, no hay garantía de `Authentication-Results`).
+
+Por eso la fuente principal es `authentication`; la cabecera `Authentication-Results` solo sirve de respaldo, porque un emisor puede inyectar una propia. Código: `src/lib/email/sender-auth.ts`. Se guarda por mensaje en `email_messages.auth_results` (jsonb) y `reply_to_addresses`.
+
+**Vista del hilo.** Cada mensaje recibido muestra `SPF`, `DKIM` y `DMARC` (correcto / fallo / sin política / **sin datos**). Sin datos nunca cuenta como fallo.
+
+**Sospechoso** (insignia en el mensaje y banner en el hilo con los motivos) cuando:
+
+1. SPF, DKIM o DMARC está en `fail`.
+2. Remitente no alineado: el Return-Path es de otro dominio organizativo y ni DKIM ni DMARC pasan (un servicio de envío con DKIM alineado no es sospechoso).
+3. El Reply-To es de otro dominio organizativo que el From.
+
+**Decisión: solo DMARC `fail` manda el correo a Spam.** SPF o DKIM sueltos fallan con frecuencia en reenvíos y listas de correo; DMARC `fail` significa que el dominio publica política y el correo no pasa ni SPF ni DKIM alineados, que es la señal fuerte de suplantación. Va a Spam (nunca se descarta, 30 días), donde se puede revisar y pulsar «No es spam». Resend usa `gray` (no `fail`) cuando el dominio no tiene DMARC, así que los dominios sin política no se ven afectados.
+
+### Límite por remitente
+
+En el webhook, antes de guardar, se cuentan los mensajes entrantes ya guardados del mismo remitente en una ventana. Si se supera, el hilo se guarda en **Spam** (no se descarta). Constantes en `src/lib/email/inbound-guards.ts`: ventana de 10 min, máx. 10 mensajes por dirección y 30 por dominio. Los buzones propios no se limitan. Un fallo de BD nunca manda a Spam. Cuenta con `email_messages` (índices nuevos en la migración), sin tabla propia ni estado en memoria.
+
+### Reglas de usuario
+
+Ajustes → «Reglas de Correo» (mismos roles que Correo: Admin y Seller, con la misma RLS que `email_blocked_senders`): «si el remitente / dominio / asunto contiene X → Spam o Papelera». Mínimo 3 caracteres, sin distinguir mayúsculas; se pueden crear, editar y borrar. API `/api/email/filter-rules`, tabla `email_filter_rules`, lógica en `src/lib/email/filter-rules.ts`. Si coinciden Spam y Papelera, gana Papelera.
+
+### Orden de decisión en el webhook
+
+Remitente bloqueado, DMARC `fail`, límite superado o regla «→ Spam» → Spam; si no, regla «→ Papelera» → Papelera. Todo se guarda (nada se descarta). Si la migración aún no está aplicada, el webhook sigue funcionando: reintenta sin las columnas nuevas y trata las reglas como vacías.
