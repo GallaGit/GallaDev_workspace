@@ -20,6 +20,7 @@ describe("rutas de /correo", () => {
       "/correo/enviados",
       "/correo/archivados",
       "/correo/papelera",
+      "/correo/spam",
       "/correo/borradores",
     ]);
   });
@@ -28,7 +29,7 @@ describe("rutas de /correo", () => {
     expect(folderFromSlug("recibidos")).toBe("inbox");
     expect(folderFromSlug("PAPELERA")).toBe("trash");
     expect(folderFromSlug("inbox")).toBeNull();
-    expect(folderFromSlug("spam")).toBeNull();
+    expect(folderFromSlug("spam")).toBe("spam");
     expect(folderFromSlug(undefined)).toBeNull();
   });
 
@@ -36,7 +37,8 @@ describe("rutas de /correo", () => {
     expect(resolveFolderAlias("sent")).toBe("sent");
     expect(resolveFolderAlias("trash")).toBe("trash");
     expect(resolveFolderAlias("borrador")).toBe("drafts");
-    expect(resolveFolderAlias("spam")).toBe("inbox");
+    expect(resolveFolderAlias("spam")).toBe("spam");
+    expect(resolveFolderAlias("junk")).toBe("spam");
     expect(resolveFolderAlias("")).toBe("inbox");
   });
 

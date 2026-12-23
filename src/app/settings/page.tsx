@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Topbar } from "@/components/layout/topbar";
 import { SettingsIntegrations } from "@/components/settings/settings-integrations";
 import { SettingsSignatures } from "@/components/settings/settings-signatures";
+import { SettingsBlockedSenders } from "@/components/settings/settings-blocked-senders";
 import { SettingsSecurity } from "@/components/settings/settings-security";
 import { SettingsAuditLog } from "@/components/settings/settings-audit-log";
 import { SettingsTeam } from "@/components/settings/settings-team";
@@ -19,6 +20,7 @@ export default function SettingsPage() {
           <SettingsTeam />
           <SettingsIntegrations />
           <SettingsSignatures />
+          <SettingsBlockedSenders />
           <SettingsAuditLog />
           <SettingsSecurity />
         </div>

@@ -37,7 +37,29 @@ describe("sanitizeEmailHtml", () => {
     expect(clean).not.toMatch(/https:\/\/evil/i);
     expect(clean).toContain('href="https://ok.test/a"');
     expect(clean).toContain('target="_blank"');
-    expect(clean).toContain('rel="noopener noreferrer nofollow"');
+    expect(clean).toContain('rel="noopener noreferrer"');
+    expect(clean).toContain('referrerpolicy="no-referrer"');
+  });
+
+  it("fuerza target, rel y referrerpolicy aunque el original traiga otros", () => {
+    const clean = sanitizeEmailHtml(
+      '<a href="https://ok.test/a" target="_self" rel="opener" referrerpolicy="unsafe-url">x</a>',
+    );
+    expect(clean).toContain('target="_blank"');
+    expect(clean).toContain('rel="noopener noreferrer"');
+    expect(clean).toContain('referrerpolicy="no-referrer"');
+    expect(clean).not.toContain("_self");
+    expect(clean).not.toContain("unsafe-url");
+    expect(clean).not.toContain('rel="opener"');
+  });
+
+  it("href sigue limitado a http, https y mailto", () => {
+    const clean = sanitizeEmailHtml(
+      '<a href="javascript:alert(1)">a</a><a href="data:text/html,x">b</a><a href="ftp://x.test/f">c</a><a href="mailto:a@x.test">d</a><a href="http://x.test">e</a>',
+    );
+    expect(clean).not.toMatch(/javascript:|data:|ftp:/i);
+    expect(clean).toContain('href="mailto:a@x.test"');
+    expect(clean).toContain('href="http://x.test"');
   });
 
   it("bloquea imágenes remotas, srcset, data y css de fondo", () => {

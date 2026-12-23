@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_UNREAD_COUNTS,
+  SPAM_RETENTION_DAYS,
   TRASH_RETENTION_DAYS,
   applyThreadPatch,
   formatThreadDate,
   formatUnreadBadge,
   parseThreadView,
+  spamCutoffIso,
   stateToastKey,
   threadDbPatch,
   threadStaysInView,
@@ -21,7 +23,8 @@ describe("parseThreadView", () => {
     expect(parseThreadView("sent")).toBe("sent");
     expect(parseThreadView(" Archived ")).toBe("archived");
     expect(parseThreadView("trash")).toBe("trash");
-    expect(parseThreadView("spam")).toBe("inbox");
+    expect(parseThreadView("spam")).toBe("spam");
+    expect(parseThreadView("junk")).toBe("inbox");
     expect(parseThreadView(null)).toBe("inbox");
     expect(parseThreadView(undefined)).toBe("inbox");
   });
@@ -142,7 +145,7 @@ describe("formatUnreadBadge", () => {
   });
 
   it("contadores vacíos y retención documentada", () => {
-    expect(EMPTY_UNREAD_COUNTS).toEqual({ inbox: 0, sent: 0, archived: 0, trash: 0 });
+    expect(EMPTY_UNREAD_COUNTS).toEqual({ inbox: 0, sent: 0, archived: 0, trash: 0, spam: 0 });
     expect(TRASH_RETENTION_DAYS).toBe(30);
   });
 });
@@ -182,5 +185,31 @@ describe("stateToastKey", () => {
     expect(stateToastKey({ trashed: true })).toBe("trashedToast");
     expect(stateToastKey({ trashed: false })).toBe("restoredToast");
     expect(stateToastKey({ is_read: true })).toBeNull();
+  });
+});
+
+describe("Spam", () => {
+  it("«spam: true» marca spam_at y saca el hilo de la Papelera; false lo quita", () => {
+    expect(threadDbPatch({ spam: true }, NOW)).toEqual({ spam_at: STAMP, trashed_at: null });
+    expect(threadDbPatch({ spam: false }, NOW)).toEqual({ spam_at: null });
+  });
+
+  it("la vista de un hilo con spam_at es Spam, salvo que esté en Papelera", () => {
+    expect(threadViewOf({ is_read: true, spam_at: STAMP })).toBe("spam");
+    expect(threadViewOf({ is_read: true, spam_at: STAMP, trashed_at: STAMP })).toBe("trash");
+    expect(threadStaysInView({ is_read: true, spam_at: STAMP }, "inbox")).toBe(false);
+    expect(threadStaysInView({ is_read: true, spam_at: STAMP }, "sent")).toBe(false);
+    expect(threadStaysInView({ is_read: true, spam_at: STAMP }, "spam")).toBe(true);
+  });
+
+  it("los contadores de Spam son siempre 0 y la retención es de 30 días", () => {
+    expect(EMPTY_UNREAD_COUNTS.spam).toBe(0);
+    expect(SPAM_RETENTION_DAYS).toBe(30);
+    expect(spamCutoffIso(NOW)).toBe("2026-09-09T15:00:00.000Z");
+  });
+
+  it("toasts de Spam", () => {
+    expect(stateToastKey({ spam: true })).toBe("spamToast");
+    expect(stateToastKey({ spam: false })).toBe("notSpamToast");
   });
 });

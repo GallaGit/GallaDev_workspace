@@ -388,7 +388,7 @@ Por qué un query y no `/correo/hola/recibidos`: la carpeta y el buzón ya son e
 
 ## 10. Phishing y enlaces externos
 
-> **Estado:** propuesta. Solo documentación: la implementación queda pendiente de priorizar. No incluye datos personales (direcciones, número de envío, dominio malicioso ni cuerpo del mensaje).
+> **Estado:** mejoras 1 y 3 implementadas (ver «Implementado: protección del buzón»); 2 y 4 siguen en propuesta. No incluye datos personales (direcciones, número de envío, dominio malicioso ni cuerpo del mensaje).
 
 ### Caso del 14 dic 2026
 
@@ -433,6 +433,17 @@ La configuración actual de sanitize-html está en `src/lib/email/sanitize-email
 - [ ] Un banner aparece cuando se cumplen señales definidas (urgencia en el texto, dominio del enlace distinto al del remitente) y no aparece en correos normales.
 - [ ] Solo los roles con acceso a Correo ven el botón y el banner.
 - [ ] Tests de las señales con casos positivos y negativos.
+
+### Implementado: protección del buzón (bloque 1)
+
+El buzón no tiene antivirus, así que se protege en tres capas. Migración nueva, **a aplicar a mano antes de desplegar**: `supabase/migrations/20261201120000_email_spam_blocked_senders.sql`.
+
+- **Bloquear remitente.** En un hilo, «Bloquear remitente» deja elegir la dirección exacta o todo el dominio (también sus subdominios). Ajustes → «Remitentes bloqueados» lista y desbloquea. Tabla `email_blocked_senders` (RLS y FORCE RLS para Admin y Seller, como el resto de Correo). El correo bloqueado **no se descarta**: `storeInboundEmail` guarda el mensaje y marca el hilo con `spam_at`. Si la lectura de bloqueos falla, el correo entra como normal.
+- **Carpeta Spam** (`/correo/spam`, mismos roles que las demás carpetas). `email_threads.spam_at` marca el hilo; Recibidos, Archivados y Enviados lo excluyen y **no cuenta en los no leídos**. «Marcar como spam» y «No es spam» (también en bloque). Dentro de Spam los enlaces y adjuntos están desactivados hasta pulsar «Mostrar enlaces y adjuntos» (por hilo, solo en el navegador). **Caducidad a 30 días:** la función SQL `purge_expired_spam_threads` la invoca el cron diario ya existente `/api/cron/retention` (Vercel Cron, sin infraestructura nueva; respeta `RETENTION_ENABLED` y el dry-run) y además el listado oculta lo caducado aunque el cron no haya corrido. Se eligió el cron y no «limpiar al leer» para no dar permiso de borrado a las sesiones de usuario ni sumar escrituras a cada lectura.
+- **Adjuntos peligrosos** (`src/lib/email/attachment-safety.ts`). Se bloquean (403 en `/api/email/attachments/[id]` y `/file`, además de mostrarse tachados en la UI): exe, com, scr, pif, msi, dll, jar, bat, cmd, ps1, vbs, js, wsf, hta, lnk, reg, iso, img, html/htm, svg, docm/xlsm/pptm y variantes con macros; dobles extensiones (`factura.pdf.exe`, `factura.exe.pdf`); nombres con caracteres de control (RLO, cero-ancho); y tipos MIME declarados ejecutables o de web activa aunque la extensión parezca inocua. Los zip, rar y 7z (y tar/gz) piden una confirmación antes de descargarse. Limitación: no se inspecciona el contenido real del fichero (sin antivirus ni «magic bytes»).
+- **Enlaces externos (mejoras 1 y 3).** `transformTags` fuerza `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"` en todo `<a>`; `href` sigue limitado a http, https y mailto. El iframe del correo es un sandbox sin navegación, así que los enlaces se listan bajo el mensaje con su **dominio real**; si no coincide con el del remitente, con el texto visible (que parece otra URL) o es una IP o usa punycode, se avisa y hay que confirmar antes de abrirlo (sin referrer). Decisión: confirmación en línea, sin página intermedia.
+
+Fuera de este bloque: SPF/DKIM/DMARC (mejora 2), límite por remitente, reglas de usuario y cambios de móvil/redacción.
 
 ## 11. Espacio de lectura en móvil y cabecera de redacción en escritorio
 

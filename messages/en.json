@@ -553,6 +553,18 @@
       "networkError": "Network error saving the signature",
       "saved": "Signature saved",
       "save": "Save signature"
+    },
+    "blockedPanel": {
+      "title": "Blocked senders",
+      "description": "Their mail is not discarded: it is stored in Spam. Unblock so it goes back to Inbox.",
+      "empty": "There are no blocked senders.",
+      "address": "Address",
+      "domain": "Domain",
+      "unblock": "Unblock",
+      "unblockAria": "Unblock {value}",
+      "loadError": "Could not load the block list",
+      "unblockError": "Could not unblock",
+      "unblocked": "Unblocked"
     }
   },
   "correo": {
@@ -681,7 +693,8 @@
       "inbox": "Inbox",
       "sent": "Sent",
       "archived": "Archived",
-      "trash": "Trash"
+      "trash": "Trash",
+      "spam": "Spam"
     },
     "unreadBadge": "{count} unread",
     "hasAttachments": "Has attachments",
@@ -736,7 +749,55 @@
     "linkSourceHint": "Automatic link: the email matches a single lead. Use “Change lead” to fix it.",
     "replyExpand": "Reply",
     "replyCollapse": "Hide reply",
-    "threadDetails": "Thread details"
+    "threadDetails": "Thread details",
+    "emptySpam": "There is no mail in Spam.",
+    "spamNotice": "Spam is permanently deleted after {days} days. Links and attachments are disabled.",
+    "markSpam": "Mark as spam",
+    "notSpam": "Not spam",
+    "spamToast": "Thread moved to Spam",
+    "notSpamToast": "Thread moved to Inbox",
+    "spamBanner": "This thread is in Spam. Links and attachments are disabled.",
+    "spamReveal": "Show links and attachments",
+    "spamRevealWarning": "Only if you are sure the message is legitimate.",
+    "block": {
+      "button": "Block sender",
+      "title": "Block sender",
+      "description": "Future mail from this sender is not discarded: it will be stored in Spam.",
+      "address": "This address only ({address})",
+      "domain": "The whole domain ({domain})",
+      "confirm": "Block",
+      "cancel": "Cancel",
+      "done": "Sender blocked. Their mail will go to Spam.",
+      "error": "Could not block the sender"
+    },
+    "links": {
+      "title": "Links in this message ({count})",
+      "hint": "Check the real domain before opening a link.",
+      "destination": "Destination: {domain}",
+      "open": "Open link to {domain}",
+      "disabled": "Disabled in Spam",
+      "warnSender": "The domain does not match the sender's domain.",
+      "warnText": "The link text shows a different domain.",
+      "warnIp": "The destination is an IP address.",
+      "warnPunycode": "The domain uses characters that can imitate another one.",
+      "confirmTitle": "This link may be misleading",
+      "confirmOpen": "Open anyway",
+      "cancel": "Cancel"
+    },
+    "attachmentSafety": {
+      "blocked": "Blocked",
+      "blockedTitle": "Attachment blocked: this file type can contain malicious code.",
+      "blockedReason": {
+        "extension": "Dangerous extension",
+        "double-extension": "Suspicious double extension",
+        "content-type": "The file type is executable",
+        "hidden-characters": "The name hides characters"
+      },
+      "archiveWarning": "Archives can contain dangerous programs. Download it only if you trust the sender.",
+      "archiveConfirm": "Download anyway",
+      "cancel": "Cancel",
+      "disabledSpam": "Disabled in Spam"
+    }
   },
   "duplicates": {
     "title": "Duplicates",

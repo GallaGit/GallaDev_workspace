@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  *
  * Auth: requireCorreoAccess y RLS. Solo cuenta (HEAD), no devuelve filas.
  * Query: mailbox (opcional, allowlist).
- * Respuesta: { ok, counts: { inbox, sent, archived, trash } }
+ * Respuesta: { ok, counts: { inbox, sent, archived, trash, spam: 0 } }
  */
 async function unreadCount(request: Request) {
   const denied = await requireCorreoAccess();
@@ -43,7 +43,10 @@ async function unreadCount(request: Request) {
       return count ?? 0;
     };
 
-    const values = await Promise.all(THREAD_VIEWS.map((view) => countFor(view)));
+    // Spam no cuenta en los contadores: no se consulta.
+    const values = await Promise.all(
+      THREAD_VIEWS.map((view) => (view === "spam" ? 0 : countFor(view))),
+    );
     const counts = Object.fromEntries(
       THREAD_VIEWS.map((view, i) => [view, values[i]]),
     ) as UnreadCounts;

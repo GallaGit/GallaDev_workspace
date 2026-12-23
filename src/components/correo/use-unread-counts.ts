@@ -48,6 +48,7 @@ export function useUnreadCounts(
           sent: Number(next.sent) || 0,
           archived: Number(next.archived) || 0,
           trash: Number(next.trash) || 0,
+          spam: 0,
         });
       })
       .catch(() => {

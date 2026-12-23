@@ -20,7 +20,11 @@ import {
   type CorreoFolder,
 } from "@/lib/email/correo-routes";
 import { COMPANY_MAILBOXES, mailboxChipLabel } from "@/lib/email/mailboxes";
-import { TRASH_RETENTION_DAYS, formatUnreadBadge } from "@/lib/email/thread-state";
+import {
+  SPAM_RETENTION_DAYS,
+  TRASH_RETENTION_DAYS,
+  formatUnreadBadge,
+} from "@/lib/email/thread-state";
 
 export const CORREO_SIDEBAR_ID = "correo-sidebar";
 
@@ -134,6 +138,7 @@ export function CorreoSidebar() {
     sent: t("views.sent"),
     archived: t("views.archived"),
     trash: t("views.trash"),
+    spam: t("views.spam"),
     drafts: t("drafts"),
   };
 
@@ -151,6 +156,8 @@ export function CorreoSidebar() {
       ? t("emptyArchived")
       : folder === "trash"
         ? t("emptyTrash")
+        : folder === "spam"
+          ? t("emptySpam")
         : folder === "sent"
           ? t("emptySent")
           : account === "all"
@@ -303,6 +310,11 @@ export function CorreoSidebar() {
           {view === "trash" ? (
             <p className="px-2 text-[11px] text-muted-fg">
               {t("trashNotice", { days: TRASH_RETENTION_DAYS })}
+            </p>
+          ) : null}
+          {view === "spam" ? (
+            <p className="px-2 text-[11px] text-muted-fg">
+              {t("spamNotice", { days: SPAM_RETENTION_DAYS })}
             </p>
           ) : null}
         </div>

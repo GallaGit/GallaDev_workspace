@@ -6,7 +6,7 @@ import { logEmailThreadChange } from "@/lib/audit/events";
 import { logRouteError, errorClassOf, requestIdFrom } from "@/lib/route-log";
 import { readCappedJson } from "@/lib/rate-limit";
 import { parseThreadBulkPatch } from "@/lib/email/email-payload";
-import { parseThreadView, threadDbPatch } from "@/lib/email/thread-state";
+import { parseThreadView, spamCutoffIso, threadDbPatch } from "@/lib/email/thread-state";
 import {
   applyThreadViewFilter,
   stripMessageEmbed,
@@ -119,6 +119,8 @@ async function listThreads(request: Request) {
       query = query.eq("lead_id", leadIdParam).is("trashed_at", null);
     } else if (scope !== "all") {
       query = applyThreadViewFilter(query, view);
+      // El spam caducado no se muestra aunque la purga diaria aún no haya corrido.
+      if (view === "spam") query = query.gte("spam_at", spamCutoffIso());
     }
 
     if (unreadOnly) {
