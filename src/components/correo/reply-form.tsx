@@ -48,8 +48,10 @@ export function ReplyForm({
   const [draftId, setDraftId] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [showCopies, setShowCopies] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [cc, setCc] = useState("");
   const [bcc, setBcc] = useState("");
+  const copiesVisible = showCopies || cc.trim() !== "" || bcc.trim() !== "";
   const [files, setFiles] = useState<File[]>([]);
   const [validateCopies, setValidateCopies] = useState(false);
   const [signature, setSignature] = useState("");
@@ -208,7 +210,29 @@ export function ReplyForm({
   ];
 
   return (
-    <div className="border-t border-gris-200 dark:border-gris-700 bg-gris-50 dark:bg-gris-900 p-4">
+    <>
+    <div className="shrink-0 border-t border-gris-200 bg-gris-50 p-2 dark:border-gris-700 dark:bg-gris-900 md:hidden" hidden={expanded}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="w-full"
+        aria-expanded={false}
+        onClick={() => setExpanded(true)}
+        data-testid="reply-expand"
+      >
+        <Reply className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+        {t("replyExpand")}
+        {text.trim() ? <span className="ml-1 text-[11px] text-gris-500">· {t("draftAutoSaved")}</span> : null}
+      </Button>
+    </div>
+    <div
+      className={cn(
+        "max-h-[70dvh] touch-pan-y overflow-y-auto overscroll-contain border-t border-gris-200 bg-gris-50 p-3 dark:border-gris-700 dark:bg-gris-900 md:max-h-none md:overflow-visible md:p-4",
+        !expanded && "max-md:hidden",
+      )}
+      data-testid="reply-panel"
+    >
       <div className="mb-2 flex flex-wrap items-center gap-1" role="group" aria-label={t("replyModes")}>
         {modes.map(({ key, label, Icon }) => (
           <Button
@@ -243,7 +267,7 @@ export function ReplyForm({
         </div>
       ) : null}
 
-      {showCopies ? (
+      {copiesVisible ? (
         <div className="mb-2 grid gap-2 sm:grid-cols-2">
           <RecipientsInput
             id="reply-cc"
@@ -286,9 +310,10 @@ export function ReplyForm({
           type="button"
           size="sm"
           variant="ghost"
-          aria-pressed={showCopies}
+          aria-pressed={copiesVisible}
+          aria-expanded={copiesVisible}
           onClick={() => setShowCopies((v) => !v)}
-          disabled={sending}
+          disabled={sending || cc.trim() !== "" || bcc.trim() !== ""}
         >
           {t("replyExtras.toggle")}
         </Button>
@@ -321,6 +346,16 @@ export function ReplyForm({
           {sending ? t("sending") : t("send")}
         </Button>
       </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="mt-1 w-full md:hidden"
+        onClick={() => setExpanded(false)}
+      >
+        {t("replyCollapse")}
+      </Button>
     </div>
+    </>
   );
 }

@@ -433,3 +433,27 @@ La configuración actual de sanitize-html está en `src/lib/email/sanitize-email
 - [ ] Un banner aparece cuando se cumplen señales definidas (urgencia en el texto, dominio del enlace distinto al del remitente) y no aparece en correos normales.
 - [ ] Solo los roles con acceso a Correo ven el botón y el banner.
 - [ ] Tests de las señales con casos positivos y negativos.
+
+## 11. Espacio de lectura en móvil y cabecera de redacción en escritorio
+
+> Estado: **implementado** (opción A, campos bajo demanda; sin gesto de deslizar).
+
+**Móvil (< 768 px)**
+
+- Barra superior más baja y sin subtítulo en Correo; la cabecera del hilo
+  muestra solo el asunto (máx. 2 líneas) y se despliega con un botón
+  (remitente, acciones y enlace a lead).
+- Menos relleno en los mensajes y el cuerpo HTML ocupa ~60 % de la altura.
+- La respuesta empieza plegada en una barra «Responder» y se puede ocultar.
+- La redacción nueva se puede minimizar a una barra compacta («Mensaje nuevo
+  en curso»); sigue montada, así que el borrador no se pierde, y se reabre con
+  un toque. Se puede abrir un hilo mientras está minimizada.
+- Listas y mensajes con `overscroll-contain` / `touch-pan-y` para evitar
+  bloqueos y rebotes del scroll.
+
+**Escritorio (redacción y respuesta)**
+
+- Solo se ve «Para» y «Asunto». Los botones «CC» y «CCO» junto a «Para» abren
+  su campo (con foco). Si ya tienen valor (borrador, responder a todos) se
+  muestran solos y su botón queda deshabilitado. Son botones nativos: accesibles
+  con teclado.

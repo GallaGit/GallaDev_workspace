@@ -655,7 +655,12 @@
         "totalTooLarge": "Los adjuntos superan {max} en total",
         "blocked": "Tipo de archivo no permitido: {name}",
         "empty": "El archivo está vacío: {name}"
-      }
+      },
+      "minimize": "Minimizar redacción",
+      "minimizedBar": "Mensaje nuevo en curso",
+      "restore": "Abrir redacción",
+      "showCc": "Añadir CC",
+      "showBcc": "Añadir CCO"
     },
     "link": {
       "title": "Vincular hilo con lead",
@@ -728,7 +733,10 @@
     },
     "linkSourceAuto": "automático",
     "linkSourceManual": "manual",
-    "linkSourceHint": "Vinculación automática: el email coincide con un único lead. Usa «Cambiar lead» para corregirla."
+    "linkSourceHint": "Vinculación automática: el email coincide con un único lead. Usa «Cambiar lead» para corregirla.",
+    "replyExpand": "Responder",
+    "replyCollapse": "Ocultar respuesta",
+    "threadDetails": "Detalles del hilo"
   },
   "duplicates": {
     "title": "Duplicados",

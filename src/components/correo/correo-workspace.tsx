@@ -117,6 +117,9 @@ export type CorreoWorkspaceValue = {
   openNewCompose: () => void;
   openDraft: (draft: EmailDraft) => void;
   setComposeOpen: (open: boolean) => void;
+  /** Redacción repliegada a una barra compacta (sigue montada: el borrador no se pierde). */
+  composeMinimized: boolean;
+  setComposeMinimized: (minimized: boolean) => void;
   handleSent: (threadId: string, draftId?: string) => void;
   handleDraftSaved: (draft: EmailDraft, meta?: { auto: boolean }) => void;
   handleDeleteDraft: (draftId: string) => Promise<void>;
@@ -170,6 +173,7 @@ export function CorreoWorkspaceProvider({
   const [hasMore, setHasMore] = useState(false);
   const [fetched, setFetched] = useState<EmailThread | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
+  const [composeMinimized, setComposeMinimized] = useState(false);
   const [editingDraft, setEditingDraft] = useState<EmailDraft | null>(null);
   const [composeSession, setComposeSession] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
@@ -197,7 +201,7 @@ export function CorreoWorkspaceProvider({
   const [prevSelectedId, setPrevSelectedId] = useState(selectedId);
   if (prevSelectedId !== selectedId) {
     setPrevSelectedId(selectedId);
-    if (selectedId) setComposeOpen(false);
+    if (selectedId && !composeMinimized) setComposeOpen(false);
   }
 
   useEffect(() => {
@@ -407,11 +411,11 @@ export function CorreoWorkspaceProvider({
 
   const openThread = useCallback(
     (id: string) => {
-      setComposeOpen(false);
+      if (!composeMinimized) setComposeOpen(false);
       setDrawerOpen(false);
       navigateInModule(correoPath(folder, id, account));
     },
-    [folder, account],
+    [folder, account, composeMinimized],
   );
 
   const closeThread = useCallback(() => {
@@ -526,6 +530,7 @@ export function CorreoWorkspaceProvider({
   const openNewCompose = useCallback(() => {
     setEditingDraft(null);
     setComposeSession((n) => n + 1);
+    setComposeMinimized(false);
     setComposeOpen(true);
     setDrawerOpen(false);
     if (selectedId) closeThread();
@@ -534,6 +539,7 @@ export function CorreoWorkspaceProvider({
   const openDraft = useCallback((draft: EmailDraft) => {
     setEditingDraft(draft);
     setComposeSession((n) => n + 1);
+    setComposeMinimized(false);
     setComposeOpen(true);
     setDrawerOpen(false);
   }, []);
@@ -556,6 +562,7 @@ export function CorreoWorkspaceProvider({
       if (draftId) setDrafts((prev) => prev.filter((d) => d.id !== draftId));
       setEditingDraft(null);
       setComposeOpen(false);
+      setComposeMinimized(false);
       setReloadKey((k) => k + 1);
       navigateInModule(correoPath("sent", threadId, account));
     },
@@ -622,6 +629,8 @@ export function CorreoWorkspaceProvider({
     openNewCompose,
     openDraft,
     setComposeOpen,
+    composeMinimized,
+    setComposeMinimized,
     handleSent,
     handleDraftSaved,
     handleDeleteDraft,

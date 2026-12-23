@@ -124,13 +124,31 @@ describe("ComposeDialog", () => {
     vi.unstubAllGlobals();
   });
 
+  function openCopy(label: "CC" | "CCO") {
+    fireEvent.click(screen.getByRole("button", { name: `Añadir ${label}` }));
+  }
+
   describe("CC y CCO", () => {
+    it("CC y CCO están ocultos hasta pulsar su botón, y se abren con su botón", async () => {
+      renderDialog({ variant: "inline" });
+      await waitForSignature();
+      expect(screen.queryByLabelText("CC")).toBeNull();
+      expect(screen.queryByLabelText("CCO")).toBeNull();
+      openCopy("CC");
+      expect(screen.getByLabelText("CC")).toBeInTheDocument();
+      expect(screen.queryByLabelText("CCO")).toBeNull();
+      openCopy("CCO");
+      expect(screen.getByLabelText("CCO")).toBeInTheDocument();
+    });
+
     it("muestra los campos CC y CCO y envía las direcciones normalizadas", async () => {
       const { onSent } = renderDialog();
       await waitForSignature();
 
       type("Para", "cliente@example.com");
+      openCopy("CC");
       type("CC", "Ana <ANA@example.com>, bob@example.com; ana@example.com");
+      openCopy("CCO");
       type("CCO", "jefe@example.com");
       type("Asunto", "Hola");
       fireEvent.change(screen.getByLabelText("Mensaje"), {
@@ -166,6 +184,7 @@ describe("ComposeDialog", () => {
       renderDialog();
       await waitForSignature();
       type("Para", "cliente@example.com");
+      openCopy("CC");
       type("CC", "ana@example.com, esto-no-es-un-correo");
       fireEvent.blur(screen.getByLabelText("CC"));
       expect(
@@ -183,6 +202,7 @@ describe("ComposeDialog", () => {
       await waitForSignature();
       type("Para", "cliente@example.com");
       const many = Array.from({ length: 21 }, (_, i) => `u${i}@example.com`).join(", ");
+      openCopy("CCO");
       type("CCO", many);
       fireEvent.change(screen.getByLabelText("Mensaje"), { target: { value: "Hola" } });
       fireEvent.click(screen.getByRole("button", { name: /^Enviar$/ }));
@@ -486,6 +506,7 @@ describe("ComposeDialog", () => {
     it("envía los archivos como multipart con el payload JSON", async () => {
       const { onSent } = renderDialog();
       await fillRequired();
+      openCopy("CC");
       type("CC", "ana@example.com");
       pick(
         new File(["hola"], "nota.txt", { type: "text/plain" }),
@@ -565,10 +586,18 @@ describe("ComposeDialog", () => {
       expect(inline.tagName).toBe("SECTION");
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.getByRole("heading", { name: "Nuevo mensaje" })).toBeInTheDocument();
-      expect(screen.getByLabelText("CC")).toBeInTheDocument();
-      expect(screen.getByLabelText("CCO")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Añadir CC" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Añadir CCO" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Guardar borrador/ })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^Enviar$/ })).toBeInTheDocument();
+    });
+
+    it("muestra el botón de minimizar solo si se pasa onMinimize", async () => {
+      const onMinimize = vi.fn();
+      renderDialog({ variant: "inline", onMinimize });
+      await waitForSignature();
+      fireEvent.click(screen.getByRole("button", { name: "Minimizar redacción" }));
+      expect(onMinimize).toHaveBeenCalledTimes(1);
     });
 
     it("no pinta nada si no está abierta", () => {

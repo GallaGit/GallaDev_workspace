@@ -655,7 +655,12 @@
         "totalTooLarge": "Attachments exceed {max} in total",
         "blocked": "File type not allowed: {name}",
         "empty": "The file is empty: {name}"
-      }
+      },
+      "minimize": "Minimize composer",
+      "minimizedBar": "New message in progress",
+      "restore": "Open composer",
+      "showCc": "Add CC",
+      "showBcc": "Add BCC"
     },
     "link": {
       "title": "Link thread to lead",
@@ -728,7 +733,10 @@
     },
     "linkSourceAuto": "automatic",
     "linkSourceManual": "manual",
-    "linkSourceHint": "Automatic link: the email matches a single lead. Use “Change lead” to fix it."
+    "linkSourceHint": "Automatic link: the email matches a single lead. Use “Change lead” to fix it.",
+    "replyExpand": "Reply",
+    "replyCollapse": "Hide reply",
+    "threadDetails": "Thread details"
   },
   "duplicates": {
     "title": "Duplicates",

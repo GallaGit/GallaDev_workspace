@@ -58,7 +58,7 @@ export function Topbar({
   }, []);
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between bg-blanco dark:bg-grafito px-4">
+    <header className="flex h-12 shrink-0 md:h-14 items-center justify-between bg-blanco dark:bg-grafito px-4">
       <div className="flex min-w-0 items-center gap-2">
         {navToggle ? (
           <Button
@@ -80,7 +80,7 @@ export function Topbar({
             {title}
           </h1>
           {subtitle && (
-            <p className="text-sm text-gris-500 dark:text-gris-400">
+            <p className="hidden text-sm text-gris-500 dark:text-gris-400 md:block">
               {subtitle}
             </p>
           )}
@@ -94,7 +94,7 @@ export function Topbar({
                 ? `${dbHealth.message} (${dbHealth.latencyMs} ms)`
                 : t("topbar.checkingConnection")
             }
-            className="flex items-center gap-1.5 rounded-full border border-gris-200 px-2 py-0.5 text-[11px] font-medium text-gris-500 dark:border-gris-700 dark:text-gris-400"
+            className="hidden items-center gap-1.5 rounded-full border sm:flex border-gris-200 px-2 py-0.5 text-[11px] font-medium text-gris-500 dark:border-gris-700 dark:text-gris-400"
           >
             <span
               aria-hidden="true"
