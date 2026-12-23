@@ -444,3 +444,27 @@ El buzón no tiene antivirus, así que se protege en tres capas. Migración nuev
 - **Enlaces externos (mejoras 1 y 3).** `transformTags` fuerza `target="_blank"`, `rel="noopener noreferrer"` y `referrerpolicy="no-referrer"` en todo `<a>`; `href` sigue limitado a http, https y mailto. El iframe del correo es un sandbox sin navegación, así que los enlaces se listan bajo el mensaje con su **dominio real**; si no coincide con el del remitente, con el texto visible (que parece otra URL) o es una IP o usa punycode, se avisa y hay que confirmar antes de abrirlo (sin referrer). Decisión: confirmación en línea, sin página intermedia.
 
 Fuera de este bloque: SPF/DKIM/DMARC (mejora 2), límite por remitente, reglas de usuario y cambios de móvil/redacción.
+
+## 11. Espacio de lectura en móvil y cabecera de redacción en escritorio
+
+> Estado: **implementado** (opción A, campos bajo demanda; sin gesto de deslizar).
+
+**Móvil (< 768 px)**
+
+- Barra superior más baja y sin subtítulo en Correo; la cabecera del hilo
+  muestra solo el asunto (máx. 2 líneas) y se despliega con un botón
+  (remitente, acciones y enlace a lead).
+- Menos relleno en los mensajes y el cuerpo HTML ocupa ~60 % de la altura.
+- La respuesta empieza plegada en una barra «Responder» y se puede ocultar.
+- La redacción nueva se puede minimizar a una barra compacta («Mensaje nuevo
+  en curso»); sigue montada, así que el borrador no se pierde, y se reabre con
+  un toque. Se puede abrir un hilo mientras está minimizada.
+- Listas y mensajes con `overscroll-contain` / `touch-pan-y` para evitar
+  bloqueos y rebotes del scroll.
+
+**Escritorio (redacción y respuesta)**
+
+- Solo se ve «Para» y «Asunto». Los botones «CC» y «CCO» junto a «Para» abren
+  su campo (con foco). Si ya tienen valor (borrador, responder a todos) se
+  muestran solos y su botón queda deshabilitado. Son botones nativos: accesibles
+  con teclado.

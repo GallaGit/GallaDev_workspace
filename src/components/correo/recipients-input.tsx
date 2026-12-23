@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,6 +20,7 @@ export function RecipientsInput({
   placeholder,
   disabled,
   forceValidate = false,
+  autoFocus = false,
 }: {
   id: string;
   label: string;
@@ -28,9 +29,14 @@ export function RecipientsInput({
   placeholder?: string;
   disabled?: boolean;
   forceValidate?: boolean;
+  autoFocus?: boolean;
 }) {
   const t = useTranslations("correo.compose");
+  const inputRef = useRef<HTMLInputElement>(null);
   const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+  }, [autoFocus]);
   const parsed = parseAddressList(value);
   const tooMany = parsed.valid.length > MAX_RECIPIENTS_PER_FIELD;
 
@@ -59,6 +65,7 @@ export function RecipientsInput({
         placeholder={placeholder}
         disabled={disabled}
         autoComplete="off"
+        ref={inputRef}
         error={error}
         helperText={t("recipientsHint")}
       />

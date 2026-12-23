@@ -133,6 +133,29 @@ describe("ReplyForm", () => {
       ).toBe(false);
     });
 
+    it("CC/CCO empiezan ocultos y, con valor, no se pueden ocultar", async () => {
+      withoutDraft(null);
+      renderWithIntl(<ReplyForm threadId={THREAD} onSent={() => {}} />);
+      await act(async () => {});
+      expect(screen.queryByLabelText("CC")).toBeNull();
+      const toggle = screen.getByRole("button", { name: "CC / CCO" });
+      fireEvent.click(toggle);
+      fireEvent.change(screen.getByLabelText("CC"), { target: { value: "ana@example.com" } });
+      expect(toggle).toBeDisabled();
+      expect(screen.getByLabelText("CC")).toBeInTheDocument();
+    });
+
+    it("en móvil la respuesta se abre desde una barra compacta y se puede ocultar", async () => {
+      withoutDraft(null);
+      renderWithIntl(<ReplyForm threadId={THREAD} onSent={() => {}} />);
+      await act(async () => {});
+      expect(screen.getByTestId("reply-panel").className).toContain("max-md:hidden");
+      fireEvent.click(screen.getByTestId("reply-expand"));
+      expect(screen.getByTestId("reply-panel").className).not.toContain("max-md:hidden");
+      fireEvent.click(screen.getByRole("button", { name: "Ocultar respuesta" }));
+      expect(screen.getByTestId("reply-panel").className).toContain("max-md:hidden");
+    });
+
     it("envía la respuesta con CC y CCO normalizados", async () => {
       withoutDraft(null);
       const onSent = vi.fn();

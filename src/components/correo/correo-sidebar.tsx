@@ -334,7 +334,7 @@ export function CorreoSidebar() {
             />
           ) : null}
 
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="min-h-0 min-w-0 flex-1 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain">
             {loading ? (
               <div className="space-y-3 p-3">
                 <Skeleton variant="card" lines={3} />

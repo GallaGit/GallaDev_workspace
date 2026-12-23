@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Send, Save, X } from "lucide-react";
+import { ChevronDown, Send, Save, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -33,6 +33,7 @@ import {
 import { buildOutboundInit } from "@/lib/email/outbound-client";
 import { readJsonResponse } from "@/lib/http/read-json";
 import { AttachmentPicker } from "./attachment-picker";
+import { CopyFieldsToggle, useCopyFields } from "./copy-fields-toggle";
 import { RecipientsInput } from "./recipients-input";
 import { fetchMailboxSignatures } from "./signatures-client";
 
@@ -78,6 +79,7 @@ export function ComposeDialog({
   onSent,
   onDraftSaved,
   variant = "dialog",
+  onMinimize,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -90,6 +92,8 @@ export function ComposeDialog({
    * modal) y se remonta por sesión; `dialog` es el modal de siempre.
    */
   variant?: "dialog" | "inline";
+  /** Solo en línea: repliega la redacción (móvil) sin perder el borrador. */
+  onMinimize?: () => void;
 }) {
   const t = useTranslations("correo");
   // Parent remounts with key per compose session — no sync effect.
@@ -107,6 +111,7 @@ export function ComposeDialog({
     initialDraft ? "saved" : "idle",
   );
   const [validateCopies, setValidateCopies] = useState(false);
+  const copies = useCopyFields(cc, bcc);
   const [signatures, setSignatures] = useState<Record<string, string>>({});
 
   const draftIdRef = useRef<string | null>(initialDraft?.id ?? null);
@@ -350,47 +355,65 @@ export function ComposeDialog({
         </select>
       </label>
 
-      <label className="block text-[12px] font-medium text-gris-600 dark:text-gris-300">
-        {t("compose.to")}
-        <Input
-          className="mt-1"
-          type="email"
-          value={to}
-          onChange={(e) => {
-            touch();
-            setTo(e.target.value);
-          }}
-          placeholder={t("compose.recipientPlaceholder")}
+      <div className="flex items-end gap-2">
+        <label className="block min-w-0 flex-1 text-[12px] font-medium text-gris-600 dark:text-gris-300">
+          {t("compose.to")}
+          <Input
+            className="mt-1"
+            type="email"
+            value={to}
+            onChange={(e) => {
+              touch();
+              setTo(e.target.value);
+            }}
+            placeholder={t("compose.recipientPlaceholder")}
+            disabled={busy}
+            autoComplete="off"
+          />
+        </label>
+        <CopyFieldsToggle
+          className="pb-1.5"
+          showCc={copies.showCc}
+          showBcc={copies.showBcc}
+          ccHasValue={cc.trim() !== ""}
+          bccHasValue={bcc.trim() !== ""}
+          onToggleCc={() => copies.toggleCc(cc.trim() !== "")}
+          onToggleBcc={() => copies.toggleBcc(bcc.trim() !== "")}
           disabled={busy}
-          autoComplete="off"
         />
-      </label>
+      </div>
 
-      <RecipientsInput
-        id="compose-cc"
-        label={t("compose.cc")}
-        value={cc}
-        onChange={(v) => {
-          touch();
-          setCc(v);
-        }}
-        placeholder={t("compose.ccPlaceholder")}
-        disabled={busy}
-        forceValidate={validateCopies}
-      />
+      {copies.showCc ? (
+        <RecipientsInput
+          id="compose-cc"
+          label={t("compose.cc")}
+          value={cc}
+          onChange={(v) => {
+            touch();
+            setCc(v);
+          }}
+          placeholder={t("compose.ccPlaceholder")}
+          disabled={busy}
+          forceValidate={validateCopies}
+          autoFocus={copies.focus === "cc"}
+        />
+      ) : null}
 
-      <RecipientsInput
-        id="compose-bcc"
-        label={t("compose.bcc")}
-        value={bcc}
-        onChange={(v) => {
-          touch();
-          setBcc(v);
-        }}
-        placeholder={t("compose.bccPlaceholder")}
-        disabled={busy}
-        forceValidate={validateCopies}
-      />
+      {copies.showBcc ? (
+        <RecipientsInput
+          id="compose-bcc"
+          label={t("compose.bcc")}
+          value={bcc}
+          onChange={(v) => {
+            touch();
+            setBcc(v);
+          }}
+          placeholder={t("compose.bccPlaceholder")}
+          disabled={busy}
+          forceValidate={validateCopies}
+          autoFocus={copies.focus === "bcc"}
+        />
+      ) : null}
 
       <label className="block text-[12px] font-medium text-gris-600 dark:text-gris-300">
         {t("compose.subject")}
@@ -475,15 +498,28 @@ export function ComposeDialog({
         aria-label={t("compose.title")}
         data-testid="compose-inline"
       >
-        <header className="flex shrink-0 items-start gap-2 border-b border-gris-200 px-4 py-3 dark:border-gris-700">
+        <header className="flex shrink-0 items-start gap-2 border-b border-gris-200 px-4 py-2 dark:border-gris-700 md:py-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold text-grafito dark:text-gris-100">
               {t("compose.title")}
             </h2>
-            <p className="text-[12px] text-gris-500 dark:text-gris-400">
+            <p className="hidden text-[12px] text-gris-500 dark:text-gris-400 md:block">
               {t("compose.description")}
             </p>
           </div>
+          {onMinimize ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              onClick={onMinimize}
+              aria-label={t("compose.minimize")}
+              data-testid="compose-minimize"
+            >
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
@@ -494,7 +530,7 @@ export function ComposeDialog({
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </header>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 min-w-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 py-3 [-webkit-overflow-scrolling:touch]">
           {fields}
         </div>
         <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gris-200 px-4 py-3 dark:border-gris-700">

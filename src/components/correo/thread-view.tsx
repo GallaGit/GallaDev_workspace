@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Ban,
+  ChevronDown,
   Download,
   ExternalLink,
   Link2,
@@ -57,7 +58,7 @@ export function EmailHtmlFrame({ html }: { html: string }) {
       sandbox=""
       referrerPolicy="no-referrer"
       srcDoc={emailHtmlSrcDoc(html)}
-      className="mt-4 block h-80 w-full max-w-full rounded-md border border-gris-200 bg-white dark:border-gris-700"
+      className="mt-4 block h-[60dvh] w-full md:h-80 max-w-full rounded-md border border-gris-200 bg-white dark:border-gris-700"
     />
   );
 }
@@ -85,6 +86,7 @@ export function ThreadView({
   const [messages, setMessages] = useState<EmailMessage[]>([]);
   const [attachments, setAttachments] = useState<EmailAttachment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [headerOpen, setHeaderOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -153,11 +155,30 @@ export function ThreadView({
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-gris-200 dark:border-gris-700 px-4 py-3">
+      <div
+        data-open={headerOpen}
+        data-testid="thread-header"
+        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-gris-200 px-4 py-2 dark:border-gris-700 md:py-3 max-md:[&:not([data-open=true])>:not(:first-child)]:hidden max-md:[&:not([data-open=true])_p]:hidden"
+      >
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="break-words text-[15px] font-semibold text-grafito [overflow-wrap:anywhere] dark:text-gris-100">
-            {thread.subject}
-          </h2>
+          <div className="flex items-start gap-1">
+            <h2 className="min-w-0 flex-1 break-words text-[15px] font-semibold text-grafito [overflow-wrap:anywhere] dark:text-gris-100 max-md:line-clamp-2">
+              {thread.subject}
+            </h2>
+            <button
+              type="button"
+              className="-mr-1 shrink-0 rounded p-1 text-gris-500 md:hidden"
+              aria-expanded={headerOpen}
+              aria-label={t("threadDetails")}
+              onClick={() => setHeaderOpen((v) => !v)}
+              data-testid="thread-header-toggle"
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${headerOpen ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
           <p className="text-[12px] text-gris-500 [overflow-wrap:anywhere] dark:text-gris-400">
             {t("from", { sender: thread.from_name ?? thread.from_address })}
             {" · "}
@@ -300,7 +321,7 @@ function MessageCard({
   return (
     <div
       className={cn(
-        "min-w-0 max-w-full overflow-hidden rounded-lg border p-4",
+        "min-w-0 max-w-full overflow-hidden rounded-lg border p-3 md:p-4",
         isOutbound
           ? "border-rojo/20 bg-rojo/5 dark:border-rojo/30 dark:bg-rojo/10"
           : "border-gris-200 dark:border-gris-700 bg-blanco dark:bg-grafito",
