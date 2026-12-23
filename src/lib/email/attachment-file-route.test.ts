@@ -92,11 +92,38 @@ describe("GET /api/email/attachments/[id]/file", () => {
     expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({ redirect: "manual" });
   });
 
-  it("fuerza attachment y octet-stream para HTML/SVG", async () => {
-    resolved("image/svg+xml", "x.svg");
+  it("bloquea con 403 los adjuntos peligrosos (SVG, HTML, ejecutables, doble extensión)", async () => {
+    for (const [type, name] of [
+      ["image/svg+xml", "x.svg"],
+      ["text/html", "x.html"],
+      ["application/octet-stream", "setup.exe"],
+      ["application/pdf", "factura.pdf.exe"],
+      ["application/x-msdownload", "factura.pdf"],
+    ]) {
+      vi.mocked(fetch).mockClear();
+      resolved(type, name);
+      const res = await call();
+      expect(res.status, name).toBe(403);
+      expect((await res.json()).reason).toBe("blocked");
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("bloquea por el contexto antes de tocar Storage", async () => {
+    vi.stubEnv("EMAIL_ATTACHMENTS_BUCKET", "adj");
+    vi.mocked(resolveAttachmentContext).mockResolvedValue({
+      filename: "macro.docm",
+      contentType: "application/octet-stream",
+      sizeBytes: 3,
+      storagePath: "mail/2026/a",
+      resendAttachmentId: "a",
+      resendEmailId: "e",
+      direction: "inbound",
+    });
     const res = await call();
-    expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
-    expect(res.headers.get("content-type")).toBe("application/octet-stream");
+    expect(res.status).toBe(403);
+    expect(storageFrom).not.toHaveBeenCalled();
+    expect(resolveAttachmentDownload).not.toHaveBeenCalled();
   });
 
   it("attachment para tipos no previsualizables", async () => {

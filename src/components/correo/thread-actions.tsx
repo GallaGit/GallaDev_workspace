@@ -8,6 +8,8 @@ import {
   Mail,
   MailOpen,
   RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import type { ThreadStatePatch } from "@/lib/email/email-payload";
@@ -121,6 +123,21 @@ export function StateActionButtons({
       label: t("moveToInbox"),
       icon: ArchiveRestore,
       patch: { archived: false },
+    });
+  }
+  if (view === "spam") {
+    buttons.push({
+      key: "not-spam",
+      label: t("notSpam"),
+      icon: ShieldCheck,
+      patch: { spam: false },
+    });
+  } else if (view !== "trash") {
+    buttons.push({
+      key: "spam",
+      label: t("markSpam"),
+      icon: ShieldAlert,
+      patch: { spam: true },
     });
   }
   if (view === "trash") {

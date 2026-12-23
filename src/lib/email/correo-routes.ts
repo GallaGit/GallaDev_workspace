@@ -18,6 +18,7 @@ export const CORREO_FOLDERS = [
   "sent",
   "archived",
   "trash",
+  "spam",
   "drafts",
 ] as const;
 export type CorreoFolder = (typeof CORREO_FOLDERS)[number];
@@ -29,6 +30,7 @@ export const FOLDER_SLUGS: Record<CorreoFolder, string> = {
   sent: "enviados",
   archived: "archivados",
   trash: "papelera",
+  spam: "spam",
   drafts: "borradores",
 };
 
@@ -45,6 +47,8 @@ const FOLDER_ALIASES: Record<string, CorreoFolder> = {
   trash: "trash",
   bin: "trash",
   papelera: "trash",
+  junk: "spam",
+  correo_no_deseado: "spam",
   drafts: "drafts",
   draft: "drafts",
   borrador: "drafts",

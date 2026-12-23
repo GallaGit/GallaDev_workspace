@@ -5,6 +5,7 @@ import {
   isAuthorizedCronRequest,
   runRetention,
 } from "@/lib/retention/retention";
+import { runSpamPurge } from "@/lib/retention/spam-purge";
 
 export const dynamic = "force-dynamic";
 
@@ -43,8 +44,31 @@ export async function GET(request: Request) {
     console.info(formatRetentionLog(result));
 
     const { storage_paths, ...counts } = result;
+
+    // Spam > 30 días. Un fallo (p. ej. migración sin aplicar) no invalida la
+    // retención de datos personales: se registra y se omite del resultado.
+    let spam: Record<string, number> = {};
+    try {
+      const purged = await runSpamPurge(createSupabaseAdminClient(), {
+        dryRun,
+        bucket: process.env.EMAIL_ATTACHMENTS_BUCKET,
+      });
+      console.info(
+        `[retention] spam dry_run=${purged.dry_run} spam_threads=${purged.spam_threads}` +
+          ` spam_messages=${purged.spam_messages} spam_attachments=${purged.spam_attachments}`,
+      );
+      spam = {
+        spam_threads: purged.spam_threads,
+        spam_messages: purged.spam_messages,
+        spam_attachments: purged.spam_attachments,
+        spam_storage_files: purged.storage_paths.length,
+      };
+    } catch {
+      console.error("[retention] spam purge failed");
+    }
+
     return NextResponse.json(
-      { ok: true, ...counts, storage_files: storage_paths.length },
+      { ok: true, ...counts, storage_files: storage_paths.length, ...spam },
       { headers: NO_STORE },
     );
   } catch {

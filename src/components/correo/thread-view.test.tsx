@@ -1,4 +1,4 @@
-import { cleanup, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { renderWithIntl } from "@/test/i18n-wrapper";
@@ -114,7 +114,10 @@ describe("ThreadView adjuntos (proxy en una sola pestaña)", () => {
     expect(pdfLink.getAttribute("rel")).toContain("noopener");
     expect(pdfLink.hasAttribute("download")).toBe(false);
 
-    const zipLink = (await findByText("fotos.zip")).closest("a")!;
+    // Un archivo comprimido avisa antes de ofrecer la descarga.
+    fireEvent.click((await findByText("fotos.zip")).closest("button")!);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(/archivos comprimidos/i);
+    const zipLink = screen.getByRole("link", { name: "Descargar de todos modos" });
     expect(zipLink.getAttribute("href")).toBe(`/api/email/attachments/${zip.id}/file`);
     expect(zipLink.getAttribute("download")).toBe("fotos.zip");
     expect(zipLink.hasAttribute("target")).toBe(false);
@@ -330,5 +333,114 @@ describe("ThreadView en pantallas estrechas (sin desplazamiento horizontal)", ()
     expect(frame.className).toContain("w-full");
     expect(frame.className).toContain("max-w-full");
     expect(frame.getAttribute("srcdoc")).toContain("max-width:100%");
+  });
+});
+
+describe("ThreadView: Spam y adjuntos peligrosos", () => {
+  const baseMsg = {
+    id: "m1",
+    resend_email_id: "r1",
+    message_id: null,
+    direction: "inbound",
+    from_address: "ana@example.com",
+    from_name: "Ana",
+    to_addresses: ["hola@galladev.com"],
+    cc_addresses: [],
+    subject: "Hola",
+    body_html: '<p><a href="https://seur.com/ok">Ver</a></p>',
+    body_text: null,
+    send_status: "received",
+    received_at: "2026-10-02T12:00:00.000Z",
+    created_at: "2026-10-02T12:00:00.000Z",
+  };
+  const att = (id: string, filename: string, content_type: string) => ({
+    id,
+    message_id: "m1",
+    filename,
+    content_type,
+    size_bytes: 10,
+  });
+
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              messages: [baseMsg],
+              attachments: [
+                att("a1", "factura.pdf.exe", "application/octet-stream"),
+                att("a2", "ok.pdf", "application/pdf"),
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+  });
+
+  it("un adjunto peligroso no tiene enlace de descarga y se marca como bloqueado", async () => {
+    const { findByTestId, queryByRole } = renderWithIntl(
+      <ThreadView thread={thread} onMarkRead={() => {}} onLinkLead={() => {}} />,
+    );
+    const blocked = await findByTestId("attachment-blocked");
+    expect(blocked).toHaveTextContent("factura.pdf.exe");
+    expect(blocked).toHaveTextContent("Bloqueado");
+    expect(blocked.closest("a")).toBeNull();
+    expect(queryByRole("link", { name: /factura\.pdf\.exe/ })).toBeNull();
+  });
+
+  it("en Spam, enlaces y adjuntos están desactivados hasta revelarlos", async () => {
+    const spamThread = { ...thread, spam_at: "2026-10-02T12:00:00.000Z" };
+    const { findByTestId } = renderWithIntl(
+      <ThreadView thread={spamThread} onMarkRead={() => {}} onLinkLead={() => {}} />,
+    );
+    await findByTestId("spam-banner");
+    expect(await screen.findByTestId("attachment-locked")).toHaveTextContent("ok.pdf");
+    expect(screen.queryByRole("link", { name: /ok\.pdf/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir enlace a seur.com" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar enlaces y adjuntos" }));
+    expect(screen.queryByTestId("attachment-locked")).toBeNull();
+    expect(screen.getByRole("link", { name: /ok\.pdf/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir enlace a seur.com" })).toBeEnabled();
+    // Un adjunto peligroso sigue bloqueado aunque se revele.
+    expect(screen.getByTestId("attachment-blocked")).toBeInTheDocument();
+  });
+
+  it("«Bloquear remitente» deja elegir dirección o dominio y manda el spam", async () => {
+    const onStateChange = vi.fn();
+    const calls: [string, RequestInit | undefined][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init]);
+        const json = url.includes("blocked-senders")
+          ? { ok: true, blocked: { id: "1" } }
+          : { ok: true, messages: [baseMsg], attachments: [] };
+        return new Response(JSON.stringify(json), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+    renderWithIntl(
+      <ThreadView
+        thread={thread}
+        onMarkRead={() => {}}
+        onLinkLead={() => {}}
+        onStateChange={onStateChange}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Bloquear remitente" }));
+    fireEvent.click(screen.getByLabelText("Todo el dominio (example.com)"));
+    fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
+    await waitFor(() => expect(onStateChange).toHaveBeenCalledWith({ spam: true }));
+    const post = calls.find(([u]) => u.includes("blocked-senders"))!;
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ kind: "domain", value: "example.com" });
   });
 });

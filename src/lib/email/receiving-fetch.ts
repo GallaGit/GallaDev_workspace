@@ -17,6 +17,9 @@ export interface ReceivingEmailContent {
   html: string | null;
   text: string | null;
   headers: Record<string, string> | null;
+  /** Resultado SPF/DKIM/DMARC calculado por Resend (null en correos antiguos). */
+  authentication: { spf?: unknown; dkim?: unknown; dmarc?: unknown } | null;
+  replyTo: string[];
   messageId: string | null;
   attachments: ReceivingAttachmentMeta[];
 }
@@ -89,6 +92,11 @@ export async function fetchReceivingEmail(
         html: data.html ?? null,
         text: data.text ?? null,
         headers: data.headers ?? null,
+        // El SDK aún no tipa `authentication` (sí lo devuelve la API).
+        authentication:
+          (data as { authentication?: ReceivingEmailContent["authentication"] })
+            .authentication ?? null,
+        replyTo: data.reply_to ?? [],
         messageId: data.message_id ?? null,
         attachments: (data.attachments ?? []).map((a) => ({
           id: a.id,

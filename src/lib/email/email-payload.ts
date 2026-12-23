@@ -86,10 +86,15 @@ export type ThreadPatch = {
   archived?: boolean;
   /** true = Papelera; false = restaurar. */
   trashed?: boolean;
+  /** true = Spam; false = «No es spam» (vuelve a Recibidos). */
+  spam?: boolean;
 };
 
 /** Estado de bandeja que se puede aplicar a varios hilos a la vez. */
-export type ThreadStatePatch = Pick<ThreadPatch, "is_read" | "archived" | "trashed">;
+export type ThreadStatePatch = Pick<
+  ThreadPatch,
+  "is_read" | "archived" | "trashed" | "spam"
+>;
 
 export type ThreadBulkPatch = {
   ids: string[];
@@ -222,6 +227,7 @@ const threadStateFields = {
   is_read: z.boolean({ error: "is_read debe ser sí o no" }).optional(),
   archived: z.boolean({ error: "archived debe ser sí o no" }).optional(),
   trashed: z.boolean({ error: "trashed debe ser sí o no" }).optional(),
+  spam: z.boolean({ error: "spam debe ser sí o no" }).optional(),
 };
 
 const threadBulkPatchSchema = z.strictObject(
@@ -475,6 +481,7 @@ export function parseThreadPatch(raw: unknown): ThreadPatchResult {
   if (parsed.data.lead_id !== undefined) patch.lead_id = parsed.data.lead_id;
   if (parsed.data.archived !== undefined) patch.archived = parsed.data.archived;
   if (parsed.data.trashed !== undefined) patch.trashed = parsed.data.trashed;
+  if (parsed.data.spam !== undefined) patch.spam = parsed.data.spam;
   if (Object.keys(patch).length === 0) {
     return { ok: false, error: "Nada que actualizar" };
   }
@@ -490,6 +497,7 @@ export function parseThreadBulkPatch(raw: unknown): ThreadBulkPatchResult {
   if (parsed.data.is_read !== undefined) patch.is_read = parsed.data.is_read;
   if (parsed.data.archived !== undefined) patch.archived = parsed.data.archived;
   if (parsed.data.trashed !== undefined) patch.trashed = parsed.data.trashed;
+  if (parsed.data.spam !== undefined) patch.spam = parsed.data.spam;
   if (Object.keys(patch).length === 0) {
     return { ok: false, error: "Nada que actualizar" };
   }

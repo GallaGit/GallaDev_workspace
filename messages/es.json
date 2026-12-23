@@ -553,6 +553,53 @@
       "networkError": "Error de red al guardar la firma",
       "saved": "Firma guardada",
       "save": "Guardar firma"
+    },
+    "blockedPanel": {
+      "title": "Remitentes bloqueados",
+      "description": "Su correo no se descarta: se guarda en Spam. Desbloquea para que vuelva a Recibidos.",
+      "empty": "No hay remitentes bloqueados.",
+      "address": "Dirección",
+      "domain": "Dominio",
+      "unblock": "Desbloquear",
+      "unblockAria": "Desbloquear {value}",
+      "loadError": "No se pudo cargar la lista de bloqueos",
+      "unblockError": "No se pudo desbloquear",
+      "unblocked": "Desbloqueado",
+      "learned": "Aprendido",
+      "learnedHint": "Se aprendió al marcar un hilo como spam. Bórralo para que ese remitente vuelva a Recibidos."
+    },
+    "rulesPanel": {
+      "title": "Reglas de Correo",
+      "description": "Se aplican al recibir un correo. Nunca se descarta: va a Spam o a la Papelera.",
+      "ifLabel": "Si el",
+      "valueLabel": "contiene",
+      "valuePlaceholder": "p. ej. promo",
+      "thenLabel": "Mover a",
+      "hint": "Mínimo {min} caracteres; no distingue mayúsculas. Si coinciden varias, gana Papelera.",
+      "field": {
+        "sender": "remitente",
+        "domain": "dominio",
+        "subject": "asunto"
+      },
+      "action": {
+        "spam": "Spam",
+        "trash": "Papelera"
+      },
+      "add": "Añadir regla",
+      "save": "Guardar cambios",
+      "cancel": "Cancelar",
+      "edit": "Editar",
+      "delete": "Borrar",
+      "editAria": "Editar la regla «{value}»",
+      "deleteAria": "Borrar la regla «{value}»",
+      "empty": "No hay reglas.",
+      "ruleText": "Si el {field} contiene «{value}» → {action}",
+      "loadError": "No se pudieron cargar las reglas",
+      "saveError": "No se pudo guardar la regla",
+      "deleteError": "No se pudo borrar la regla",
+      "created": "Regla creada",
+      "updated": "Regla actualizada",
+      "deleted": "Regla borrada"
     }
   },
   "correo": {
@@ -655,7 +702,12 @@
         "totalTooLarge": "Los adjuntos superan {max} en total",
         "blocked": "Tipo de archivo no permitido: {name}",
         "empty": "El archivo está vacío: {name}"
-      }
+      },
+      "minimize": "Minimizar redacción",
+      "minimizedBar": "Mensaje nuevo en curso",
+      "restore": "Abrir redacción",
+      "showCc": "Añadir CC",
+      "showBcc": "Añadir CCO"
     },
     "link": {
       "title": "Vincular hilo con lead",
@@ -676,7 +728,8 @@
       "inbox": "Recibidos",
       "sent": "Enviados",
       "archived": "Archivados",
-      "trash": "Papelera"
+      "trash": "Papelera",
+      "spam": "Spam"
     },
     "unreadBadge": "{count} sin leer",
     "hasAttachments": "Tiene adjuntos",
@@ -728,7 +781,76 @@
     },
     "linkSourceAuto": "automático",
     "linkSourceManual": "manual",
-    "linkSourceHint": "Vinculación automática: el email coincide con un único lead. Usa «Cambiar lead» para corregirla."
+    "linkSourceHint": "Vinculación automática: el email coincide con un único lead. Usa «Cambiar lead» para corregirla.",
+    "replyExpand": "Responder",
+    "replyCollapse": "Ocultar respuesta",
+    "threadDetails": "Detalles del hilo",
+    "emptySpam": "No hay correo en Spam.",
+    "spamNotice": "El spam se borra definitivamente a los {days} días. Los enlaces y los adjuntos están desactivados.",
+    "markSpam": "Marcar como spam",
+    "notSpam": "No es spam",
+    "spamToast": "Hilo movido a Spam",
+    "notSpamToast": "Hilo movido a Recibidos",
+    "spamBanner": "Este hilo está en Spam. Los enlaces y los adjuntos están desactivados.",
+    "spamReveal": "Mostrar enlaces y adjuntos",
+    "spamRevealWarning": "Solo si estás seguro de que el mensaje es legítimo.",
+    "block": {
+      "button": "Bloquear remitente",
+      "title": "Bloquear remitente",
+      "description": "Los próximos correos de este remitente no se descartan: se guardarán en Spam.",
+      "address": "Solo esta dirección ({address})",
+      "domain": "Todo el dominio ({domain})",
+      "confirm": "Bloquear",
+      "cancel": "Cancelar",
+      "done": "Remitente bloqueado. Sus correos irán a Spam.",
+      "error": "No se pudo bloquear al remitente"
+    },
+    "links": {
+      "title": "Enlaces del mensaje ({count})",
+      "hint": "Comprueba el dominio real antes de abrir un enlace.",
+      "destination": "Destino: {domain}",
+      "open": "Abrir enlace a {domain}",
+      "disabled": "Desactivado en Spam",
+      "warnSender": "El dominio no coincide con el del remitente.",
+      "warnText": "El texto del enlace muestra otro dominio.",
+      "warnIp": "El destino es una dirección IP.",
+      "warnPunycode": "El dominio usa caracteres que pueden imitar a otro.",
+      "confirmTitle": "Este enlace puede ser engañoso",
+      "confirmOpen": "Abrir de todos modos",
+      "cancel": "Cancelar"
+    },
+    "attachmentSafety": {
+      "blocked": "Bloqueado",
+      "blockedTitle": "Adjunto bloqueado: este tipo de archivo puede contener código malicioso.",
+      "blockedReason": {
+        "extension": "Extensión peligrosa",
+        "double-extension": "Doble extensión sospechosa",
+        "content-type": "El tipo del archivo es ejecutable",
+        "hidden-characters": "El nombre oculta caracteres"
+      },
+      "archiveWarning": "Los archivos comprimidos pueden contener programas peligrosos. Descárgalo solo si confías en el remitente.",
+      "archiveConfirm": "Descargar de todos modos",
+      "cancel": "Cancelar",
+      "disabledSpam": "Desactivado en Spam"
+    },
+    "auth": {
+      "title": "Autenticación del remitente",
+      "noData": "sin datos",
+      "pass": "correcto",
+      "fail": "fallo",
+      "neutral": "sin política",
+      "unknown": "sin datos",
+      "bannerTitle": "Correo sospechoso",
+      "reason": {
+        "spf-fail": "SPF falló: el servidor que lo envió no está autorizado por el dominio.",
+        "dkim-fail": "DKIM falló: la firma del dominio no es válida.",
+        "dmarc-fail": "DMARC falló: el dominio no valida este correo.",
+        "from-misaligned": "El remitente real (Return-Path) es de otro dominio y no hay firma DKIM alineada.",
+        "reply-to-mismatch": "Las respuestas irían a otro dominio ({domain}) distinto del remitente."
+      },
+      "badge": "Sospechoso",
+      "badgeAria": "Correo sospechoso: revisa la autenticación"
+    }
   },
   "duplicates": {
     "title": "Duplicados",

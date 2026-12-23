@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Inbox } from "lucide-react";
+import { Inbox, PenSquare } from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,6 +33,7 @@ export function CorreoContent() {
 
   const {
     composeOpen,
+    composeMinimized,
     selectedThread,
     selectedPending,
     drawerOpen,
@@ -58,17 +59,30 @@ export function CorreoContent() {
         data-testid="correo-content"
       >
         {composeOpen ? (
-          <ComposeDialog
-            key={`compose-${ws.composeSession}`}
-            variant="inline"
-            open
-            onOpenChange={ws.setComposeOpen}
-            defaultMailboxAddress={ws.account}
-            initialDraft={ws.editingDraft}
-            onSent={ws.handleSent}
-            onDraftSaved={ws.handleDraftSaved}
-          />
-        ) : selectedThread ? (
+          <div
+            className={
+              composeMinimized ? "hidden" : "flex min-h-0 flex-1 flex-col"
+            }
+            data-testid="compose-panel"
+          >
+            <ComposeDialog
+              key={`compose-${ws.composeSession}`}
+              variant="inline"
+              open
+              onOpenChange={(open) => {
+                if (!open) ws.setComposeMinimized(false);
+                ws.setComposeOpen(open);
+              }}
+              onMinimize={() => ws.setComposeMinimized(true)}
+              defaultMailboxAddress={ws.account}
+              initialDraft={ws.editingDraft}
+              onSent={ws.handleSent}
+              onDraftSaved={ws.handleDraftSaved}
+            />
+          </div>
+        ) : null}
+        {composeOpen && !composeMinimized ? null : selectedThread ? (
+
           <ThreadView
             key={selectedThread.id}
             thread={selectedThread}
@@ -100,6 +114,20 @@ export function CorreoContent() {
             </Button>
           </div>
         )}
+        {composeOpen && composeMinimized ? (
+          <button
+            type="button"
+            onClick={() => ws.setComposeMinimized(false)}
+            className="order-last flex shrink-0 items-center gap-2 border-t border-gris-200 bg-blanco px-4 py-2.5 text-left text-[13px] font-medium text-grafito shadow-[0_-2px_8px_rgba(0,0,0,0.08)] dark:border-gris-700 dark:bg-gris-900 dark:text-gris-100 md:hidden"
+            aria-label={t("compose.restore")}
+            data-testid="compose-restore"
+          >
+            <PenSquare className="h-4 w-4 text-rojo" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">
+              {t("compose.minimizedBar")}
+            </span>
+          </button>
+        ) : null}
       </div>
     </>
   );

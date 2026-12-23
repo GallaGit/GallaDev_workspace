@@ -43,14 +43,14 @@ const ALLOWED_TAGS = [
 /**
  * Sanea HTML de correo con un parser (sanitize-html / htmlparser2).
  * Lista blanca de etiquetas. Sin script, sin handlers, sin iframes,
- * formularios ni estilos. Los enlaces salen con target y rel fijos.
+ * formularios ni estilos. Los enlaces salen con target, rel y referrerpolicy fijos.
  * Las imágenes se sustituyen por un texto: no hay src remoto ni data:.
  */
 export function sanitizeEmailHtml(input: string): string {
   return sanitizeHtml(input.slice(0, MAX_EMAIL_BODY_CHARS), {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
-      a: ["href", "title", "target", "rel"],
+      a: ["href", "title", "target", "rel", "referrerpolicy"],
       td: ["colspan", "rowspan"],
       th: ["colspan", "rowspan"],
     },
@@ -65,7 +65,8 @@ export function sanitizeEmailHtml(input: string): string {
       a: (_tagName, attribs) => {
         const next: Record<string, string> = {
           target: "_blank",
-          rel: "noopener noreferrer nofollow",
+          rel: "noopener noreferrer",
+          referrerpolicy: "no-referrer",
         };
         const href = attribs.href?.trim();
         if (href) next.href = href;

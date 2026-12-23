@@ -15,6 +15,7 @@ export interface EmailThread {
   created_at: string;
   archived_at?: string | null;
   trashed_at?: string | null;
+  spam_at?: string | null;
   last_snippet?: string | null;
   has_attachments?: boolean;
 }
@@ -33,6 +34,9 @@ export interface EmailMessage {
   body_html: string | null;
   body_text: string | null;
   send_status: string;
+  /** SPF/DKIM/DMARC calculado por Resend (jsonb); null/ausente = sin datos. */
+  auth_results?: unknown;
+  reply_to_addresses?: string[] | null;
   received_at: string;
   created_at: string;
 }

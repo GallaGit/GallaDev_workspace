@@ -1,3 +1,4 @@
+import { applySpamLearning } from "@/lib/email/spam-learning-store";
 import { NextResponse } from "next/server";
 import { requireCorreoAccess } from "@/lib/api-auth";
 import { withJsonErrors } from "@/lib/api-handler";
@@ -46,7 +47,7 @@ async function getThread(request: Request, ctx: Ctx) {
 
     const { data: messages } = await supabase
       .from("email_messages")
-      .select("id, resend_email_id, message_id, direction, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, subject, body_html, body_text, send_status, received_at, created_at")
+      .select("id, resend_email_id, message_id, direction, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, subject, body_html, body_text, send_status, received_at, created_at, auth_results, reply_to_addresses")
       .eq("thread_id", id)
       .order("received_at", { ascending: true });
 
@@ -133,6 +134,9 @@ async function patchThread(request: Request, ctx: Ctx) {
       );
     }
 
+    await applySpamLearning(supabase, parsed.patch.spam, [
+      (thread as { from_address?: string | null }).from_address,
+    ]);
     await logEmailThreadChange(
       [id],
       parsed.patch,
