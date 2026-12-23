@@ -12,9 +12,11 @@ describe("migración de autenticación, límite y reglas de Correo", () => {
     .filter((line) => !line.trim().startsWith("--"))
     .join("\n");
 
-  it("es el archivo más reciente y va después del Bloque 1", () => {
+  it("existe y va después del Bloque 1", () => {
     const names = readdirSync(migrationsDir).filter((n) => n.endsWith(".sql")).sort();
-    expect(names[names.length - 1]).toBe(fileName);
+    expect(names.indexOf(fileName)).toBeGreaterThan(
+      names.indexOf("20261201120000_email_spam_blocked_senders.sql"),
+    );
     expect(names).toContain("20261201120000_email_spam_blocked_senders.sql");
   });
 

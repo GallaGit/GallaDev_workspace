@@ -503,3 +503,14 @@ Ajustes → «Reglas de Correo» (mismos roles que Correo: Admin y Seller, con l
 ### Orden de decisión en el webhook
 
 Remitente bloqueado, DMARC `fail`, límite superado o regla «→ Spam» → Spam; si no, regla «→ Papelera» → Papelera. Todo se guarda (nada se descarta). Si la migración aún no está aplicada, el webhook sigue funcionando: reintenta sin las columnas nuevas y trata las reglas como vacías.
+
+### Aprender de las marcas de spam
+
+> Estado: **implementado**. Migración nueva, **a aplicar a mano antes de desplegar**: `supabase/migrations/20261203120000_email_blocked_senders_source.sql` (columna `email_blocked_senders.source`: `manual` | `learned`).
+
+Sin IA, solo reglas: al marcar un hilo como spam (individual o masivo), el correo futuro de esa **dirección exacta** va a Spam por el mismo camino que un bloqueo (`email_blocked_senders`, `source = 'learned'`). «No es spam» borra la entrada aprendida de esa dirección y devuelve el hilo a Recibidos; **nunca borra un bloqueo manual**, y si ya existía uno manual, marcar spam no lo convierte en aprendido.
+
+- **Dominios**: no se aprende el dominio de proveedores gratuitos (gmail, outlook/hotmail/live, yahoo, icloud, proton, gmx, etc.; lista en `src/lib/email/spam-learning.ts`) ni los propios (`galladev.com`). Para el resto, al llegar a **3 direcciones distintas** del mismo dominio marcadas como spam (contando bloqueos ya existentes) se aprende el dominio entero (umbral `DOMAIN_LEARN_THRESHOLD`). «No es spam» también borra la entrada aprendida del dominio de ese remitente.
+- **Visible**: Ajustes → «Remitentes bloqueados» muestra la etiqueta «Aprendido» y permite borrarlo.
+- Un fallo al aprender nunca impide marcar el hilo como spam.
+

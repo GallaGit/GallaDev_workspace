@@ -9,7 +9,7 @@ import { parseBlockPayload } from "@/lib/email/blocklist";
 
 export const dynamic = "force-dynamic";
 
-const COLUMNS = "id, kind, value, created_at";
+const COLUMNS = "id, kind, value, source, created_at";
 
 function fail(requestId: string | undefined, route: string, e: unknown) {
   logRouteError({ route, status: 500, errorClass: errorClassOf(e), requestId });

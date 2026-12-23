@@ -6,6 +6,7 @@ import { logEmailThreadChange } from "@/lib/audit/events";
 import { logRouteError, errorClassOf, requestIdFrom } from "@/lib/route-log";
 import { readCappedJson } from "@/lib/rate-limit";
 import { parseThreadBulkPatch } from "@/lib/email/email-payload";
+import { applySpamLearning } from "@/lib/email/spam-learning-store";
 import { parseThreadView, spamCutoffIso, threadDbPatch } from "@/lib/email/thread-state";
 import {
   applyThreadViewFilter,
@@ -199,7 +200,7 @@ async function bulkPatchThreads(request: Request) {
       .from("email_threads")
       .update(threadDbPatch(parsed.value.patch))
       .in("id", parsed.value.ids)
-      .select("id");
+      .select("id, from_address");
 
     if (error) {
       logRouteError({
@@ -214,7 +215,13 @@ async function bulkPatchThreads(request: Request) {
       );
     }
 
-    const updated = (data ?? []).map((row: { id: string }) => row.id);
+    const rows = (data ?? []) as { id: string; from_address?: string | null }[];
+    const updated = rows.map((row) => row.id);
+    await applySpamLearning(
+      supabase,
+      parsed.value.patch.spam,
+      rows.map((row) => row.from_address),
+    );
     await logEmailThreadChange(updated, parsed.value.patch);
     return NextResponse.json({ ok: true, updated });
   } catch (e) {

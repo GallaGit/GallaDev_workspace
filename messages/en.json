@@ -564,7 +564,9 @@
       "unblockAria": "Unblock {value}",
       "loadError": "Could not load the block list",
       "unblockError": "Could not unblock",
-      "unblocked": "Unblocked"
+      "unblocked": "Unblocked",
+      "learned": "Learned",
+      "learnedHint": "Learned from marking a thread as spam. Remove it to let this sender back into the inbox."
     },
     "rulesPanel": {
       "title": "Mail rules",

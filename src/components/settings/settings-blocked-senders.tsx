@@ -74,6 +74,15 @@ export function SettingsBlockedSenders() {
               <span className="rounded bg-gris-100 px-1.5 text-[10px] font-medium text-gris-600 dark:bg-gris-800 dark:text-gris-300">
                 {item.kind === "domain" ? t("domain") : t("address")}
               </span>
+              {item.source === "learned" ? (
+                <span
+                  className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100"
+                  title={t("learnedHint")}
+                  data-testid="learned-badge"
+                >
+                  {t("learned")}
+                </span>
+              ) : null}
               <span className="min-w-0 flex-1 truncate">{item.value}</span>
               <Button
                 variant="secondary"
