@@ -13,6 +13,7 @@ import {
   MailCheck,
   Settings,
   Copy,
+  Star,
   Sparkles,
   LogOut,
 } from "lucide-react";
@@ -35,6 +36,7 @@ const NAV = [
   { href: "/correo", labelKey: "nav.correo", icon: MailCheck },
   { href: "/asistente", labelKey: "nav.assistant", icon: Sparkles },
   { href: "/duplicates", labelKey: "nav.duplicates", icon: Copy },
+  { href: "/resenas", labelKey: "nav.testimonials", icon: Star },
   { href: "/settings", labelKey: "nav.settings", icon: Settings },
 ];
 

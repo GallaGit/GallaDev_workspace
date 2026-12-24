@@ -18,6 +18,10 @@ describe("lista blanca del visitante", () => {
     expect(isVisitorAllowedApi("/api/leads/duplicates", "GET")).toBe(true);
     expect(isVisitorAllowedApi("/api/session", "GET")).toBe(true);
     expect(isVisitorAllowedApi("/api/sync", "POST")).toBe(true);
+    expect(isVisitorAllowedPage("/resenas")).toBe(true);
+    expect(isVisitorAllowedApi("/api/testimonials", "GET")).toBe(true);
+    expect(isVisitorAllowedApi("/api/testimonials", "POST")).toBe(true);
+    expect(isVisitorAllowedApi("/api/testimonials", "DELETE")).toBe(false);
   });
 
   it("niega lo que no está en la lista, incluidas rutas nuevas", () => {

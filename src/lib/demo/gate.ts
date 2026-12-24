@@ -27,6 +27,7 @@ const VISITOR_PAGES = [
   "/stats",
   "/inbox",
   "/duplicates",
+  "/resenas",
   "/login",
   "/que-es",
 ];
@@ -60,6 +61,7 @@ export function isVisitorAllowedApi(pathname: string, method: string): boolean {
   if (lead && isRead(method) && !RESERVED_LEAD_SEGMENTS.has(lead[1] ?? "")) {
     return true;
   }
+  if (path === "/api/testimonials") return method === "GET" || method === "POST";
   return method === "POST" && path === "/api/sync";
 }
 
