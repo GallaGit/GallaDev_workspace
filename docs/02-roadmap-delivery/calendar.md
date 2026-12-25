@@ -1,6 +1,6 @@
 # Calendar — Future Requirement
 
-> **Status:** proposed, not implemented · requirements from Ociel; the rest is a draft pending validation · **Updated:** 2026-11-30
+> **Status:** proposed; C1 (`events` and `event_attendees` tables, RLS and domain) in progress, not applied to any database; the rest not implemented · requirements from Ociel; the rest is a draft pending validation · **Updated:** 2026-11-30
 > **Do not present as current behaviour:** the `events` table, the `/calendario` route, the `/api/events` and `/api/calendar/*` routes, and the Google integration do not exist. Docs only: no code, no migrations.
 > Spanish version (primary): [`calendar.es.md`](./calendar.es.md).
 
@@ -272,24 +272,27 @@ Google criteria (G1): connect and disconnect revokes and deletes the token; no e
 - **D4. Data sent to Google:** lead name, title, time and meeting link; **never** contact data or notes (nor the place). Was Q18.
 - **D5. The Dev has a "Calendario" view** with only the due dates of their projects; no lead appointments and no internal meetings. Was Q9.
 
-Original numbering is kept: Q1, Q2, Q9, Q12 and Q18 are resolved.
+Original numbering is kept: Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q9, Q10, Q12, Q18 and Q19 are resolved.
+
+### Decisions by Ociel (25 Dec 2026)
+
+- **Q3. Statuses: yes.** `events.status`: scheduled (`scheduled`, default), done (`done`), canceled (`canceled`), no-show (`no_show`). The types `call`, `meeting`, `other` are enough.
+- **Q4. Marking done records an entry in `lead_activities`**, with an optional outcome note (`events.outcome_note`). Implemented in C2.
+- **Q5. `next_follow_up` is display only:** all-day, read-only; no event is created when it is set.
+- **Q6. Fixed `Europe/Madrid` in v1;** no per-user time zone preference.
+- **Q7. Attendees = Admin and the lead's Seller;** no Dev, neither on events with a lead nor on internal meetings.
+- **Q10. A Seller only sees their own events** (those of their leads); not other Sellers' events.
+- **Q19. No email invitations in v1.**
 
 ### Open questions
 
-3. **Types:** are `call`, `meeting`, `other` enough? A status (scheduled, done, cancelled, no-show) to measure outcomes?
-4. **Appointment outcome:** record the result in the lead's activity (`lead_activities`) when marked done?
-5. **Lead follow-up:** is `next_follow_up` shown alone or unified with events (create an event when it is set)?
-6. **Per-user time zone:** is a fixed `Europe/Madrid` enough for v1, or a Settings preference?
-7. **Attendees:** only Admin and the lead's Seller (proposal) on events with a lead, or also Dev members of the project? On internal meetings without a lead, may a Dev be invited? (Today no, per D5.)
 8. **Viewer:** may they connect Google to receive appointments only, or not?
-10. **Team visibility:** can a Seller see another Seller's events with a lead or only their own (proposal)? For meetings without a lead, D2 applies.
 11. **G2:** import events created in Google (as "busy" or as appointments with a lead) or never?
 13. **Google Cloud app:** who creates and maintains it (project, consent screen, verification)? Domain and redirect URIs.
 14. **Encryption key:** a Vercel variable with manual rotation, or a key service? Who holds it?
 15. **On disconnect:** are events already created deleted from the Google calendar, or left?
 16. **Loss of access:** if a Seller stops being responsible for a lead, is the event deleted from their Google automatically?
 17. **Deleted in Google (G2):** cancel the event in GDW, mark it "cancelled in Google", or ignore?
-19. **Invitations:** send Google email invitations to internal attendees? (Proposal: not in v1.)
 20. **Retention:** how long are past events kept, and does it fit the existing personal-data retention (12 months / 6 years)?
 21. **Time zones for leads outside Spain:** is the lead's zone stored?
 22. **Audit of internal meetings:** should their creator and attendees see them too (today Admin only, since there is no `lead_id`)?
@@ -301,7 +304,7 @@ Migrations are applied by hand by Ociel in production, as with the other feature
 | PR | Content | Depends on | Risk |
 | --- | --- | --- | --- |
 | C0 | **Done (30 Nov 2026):** D1–D5 resolved (Q1, Q2, Q9, Q12, Q18) and `due_date` settled in the Projects/Issues spec (D7 of that spec, no code changes). | — | — |
-| C1 | Migration `events` (with nullable `lead_id`, D2) and `event_attendees` with RLS and triggers (attendees with lead access; meetings without a lead: creator, attendees and Admin); domain `src/lib/domain/event.ts`; RLS tests (Admin/Seller/Viewer/Dev). `due_date` is no longer a separate migration: it ships in P1/P4 of Projects/Issues (D1). | C0 | Medium (RLS) |
+| C1 | **In progress (25 Dec 2026).** Migration `events` (with nullable `lead_id`, D2) and `event_attendees` with RLS and triggers (attendees with lead access; meetings without a lead: creator, attendees and Admin); domain `src/lib/domain/event.ts`; RLS tests (Admin/Seller/Viewer/Dev). `due_date` is no longer a separate migration: it ships in P1/P4 of Projects/Issues (D1). | C0 | Medium (RLS) |
 | C2 | Events API + `GET /api/calendar` (events + follow-ups) and `event.*` audit; access helper with unit tests (Viewer and Dev 403). | C1 | Low |
 | C3 | `/calendario` UI: month/week/day/agenda, filters, form, block on the lead page; i18n; `Europe/Madrid` zone. | C2 | Medium (calendar UI) |
 | C4 | Due dates in the calendar: reading `issues.due_date`/`projects.due_date` with role visibility (includes Dev member). | C3 and P1/P4 of Projects/Issues (`due_date`, D1) | Low |
