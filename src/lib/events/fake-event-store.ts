@@ -49,9 +49,12 @@ export class FakeEventStore implements EventStore {
   async getEvent(id: string) {
     return this.events.get(id) ?? null;
   }
-  async listEvents(range: { from: string; to: string }) {
+  async listEvents(range: { from: string; to: string; leadId?: string }) {
     return [...this.events.values()].filter(
-      (e) => e.startsAt < range.to && e.endsAt >= range.from,
+      (e) =>
+        e.startsAt < range.to &&
+        e.endsAt >= range.from &&
+        (!range.leadId || e.leadId === range.leadId),
     );
   }
   async insertEvent(row: EventInsert) {
