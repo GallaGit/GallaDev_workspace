@@ -55,6 +55,7 @@
       "follow_up": "Follow-up"
     },
     "status": {
+      "pending": "Pending approval",
       "scheduled": "Scheduled",
       "done": "Done",
       "canceled": "Canceled",
@@ -100,7 +101,17 @@
       "close": "Close",
       "readOnly": "Read only"
     },
+    "booking": {
+      "title": "Web request",
+      "format": "Format",
+      "notes": "Request notes",
+      "formats": { "video": "Video call", "audio": "Audio", "other": "Other" }
+    },
     "statusActions": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "approved": "Appointment approved",
+      "rejected": "Appointment rejected",
       "label": "Status",
       "markDone": "Mark as done",
       "noteLabel": "Outcome note (optional)",

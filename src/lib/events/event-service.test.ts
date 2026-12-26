@@ -355,3 +355,24 @@ describe("getCalendar leadId", () => {
     expect(await getCalendar(deps, admin, { ...range, leadId: "x" })).toMatchObject({ status: 400 });
   });
 });
+
+describe("citas pending (landing)", () => {
+  it("el Admin aprueba (scheduled) y rechaza (canceled) una cita pending", async () => {
+    const a = "eeeeeeee-0000-4000-8000-0000000000a1";
+    const b = "eeeeeeee-0000-4000-8000-0000000000a2";
+    store.seedEvent({ id: a, leadId: L1, createdBy: A, status: "pending", source: "landing" });
+    store.seedEvent({ id: b, leadId: L1, createdBy: A, status: "pending", source: "landing" });
+    const ok = await updateEvent(deps, admin, a, { status: "scheduled" });
+    expect(ok.ok && ok.data.event.status).toBe("scheduled");
+    const no = await updateEvent(deps, admin, b, { status: "canceled" });
+    expect(no.ok && no.data.event.status).toBe("canceled");
+    expect(audits.at(-1)?.diff.changes?.status).toEqual({ from: "pending", to: "canceled" });
+  });
+
+  it("Viewer no aprueba y el Seller de otro lead no ve la cita", async () => {
+    const id = "eeeeeeee-0000-4000-8000-0000000000a3";
+    store.seedEvent({ id, leadId: L2, createdBy: A, status: "pending" });
+    expect(await updateEvent(deps, viewer, id, { status: "scheduled" })).toMatchObject({ status: 403 });
+    expect(await updateEvent(deps, s1, id, { status: "scheduled" })).toMatchObject({ status: 404 });
+  });
+});

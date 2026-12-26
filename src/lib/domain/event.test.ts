@@ -106,9 +106,13 @@ describe("eventCreateSchema", () => {
 });
 
 describe("eventOutcomeSchema", () => {
+  it("acepta pending como estado", () => {
+    expect(eventOutcomeSchema.safeParse({ status: "pending" }).success).toBe(true);
+  });
+
   it("valida estado y nota opcional", () => {
     expect(eventOutcomeSchema.parse({ status: "done" })).toEqual({ status: "done", outcomeNote: null });
     expect(eventOutcomeSchema.safeParse({ status: "no_show", outcomeNote: "No contestó" }).success).toBe(true);
-    expect(eventOutcomeSchema.safeParse({ status: "pending" }).success).toBe(false);
+    expect(eventOutcomeSchema.safeParse({ status: "unknown" }).success).toBe(false);
   });
 });
