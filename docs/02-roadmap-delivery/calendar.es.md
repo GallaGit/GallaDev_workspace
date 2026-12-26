@@ -1,7 +1,7 @@
 # Calendario — Requisito Futuro
 
-> **Estado:** propuesto; C1 (tablas `events` y `event_attendees`, RLS y dominio) en curso, sin aplicar a ninguna base de datos; el resto no implementado · requisitos de Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-11-30
-> **No presentar como comportamiento actual:** no existen la tabla `events`, la ruta `/calendario`, las rutas `/api/events` ni `/api/calendar/*`, ni la integración con Google. Solo documentación: sin código ni migraciones.
+> **Estado:** propuesto; C1 hecho (tablas `events` y `event_attendees`, RLS y dominio; PR #141); C2 (API de eventos y `GET /api/calendar`) en curso; el resto no implementado · requisitos de Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-11-30
+> **No presentar como comportamiento actual:** existen la tabla `events` (C1) y, con C2 fusionado, las rutas `/api/events` y `GET /api/calendar`; **no** existen la ruta `/calendario` (UI, C3), las rutas `/api/calendar/google*` ni la integración con Google.
 > Versión en inglés: [`calendar.md`](./calendar.md).
 
 ## 1. Contexto y objetivo
@@ -304,8 +304,8 @@ Las migraciones las aplica Ociel a mano en producción, como en las demás featu
 | PR | Contenido | Depende de | Riesgo |
 | --- | --- | --- | --- |
 | C0 | **Hecho (30 Nov 2026):** D1–D5 resueltas (Q1, Q2, Q9, Q12, Q18) y `due_date` fijado en la spec de Proyectos/Issues (D7 de esa spec, sin cambios de código). | — | — |
-| C1 | **En curso (25 Dic 2026).** Migración `events` (con `lead_id` nulo, D2) y `event_attendees` con RLS y triggers (asistentes con acceso al lead; reuniones sin lead: creador, asistentes y Admin); dominio `src/lib/domain/event.ts`; tests de RLS (Admin/Seller/Viewer/Dev). `due_date` ya no es una migración aparte: viene en P1/P4 de Proyectos/Issues (D1). | C0 | Medio (RLS) |
-| C2 | API de eventos + `GET /api/calendar` (eventos + seguimientos) y auditoría `event.*`; helper de acceso con tests unitarios (Viewer y Dev 403). | C1 | Bajo |
+| C1 | **Hecho: fusionado (PR #141, 25 Dic 2026), migración aplicada.** Migración `events` (con `lead_id` nulo, D2) y `event_attendees` con RLS y triggers (asistentes con acceso al lead; reuniones sin lead: creador, asistentes y Admin); dominio `src/lib/domain/event.ts`; tests de RLS (Admin/Seller/Viewer/Dev). `due_date` ya no es una migración aparte: viene en P1/P4 de Proyectos/Issues (D1). | C0 | Medio (RLS) |
+| C2 | **En curso (26 Dic 2026).** API de eventos + `GET /api/calendar` (eventos + seguimientos) y auditoría `event.*`; helper de acceso con tests unitarios (Viewer y Dev 403). | C1 | Bajo |
 | C3 | UI `/calendario`: mes/semana/día/agenda, filtros, formulario, bloque en la ficha del lead; i18n; zona `Europe/Madrid`. | C2 | Medio (UI de calendario) |
 | C4 | Entregas en el calendario: lectura de `issues.due_date`/`projects.due_date` con visibilidad por rol (incluye Dev miembro). | C3 y P1/P4 de Proyectos/Issues (`due_date`, D1) | Bajo |
 | C5 | Google G1, parte 1: cifrado de tokens, tabla `calendar_connections`, OAuth connect/callback/disconnect, auditoría `calendar.google_*`. Sin sincronizar aún. | C2 | Alto (OAuth y secretos) |

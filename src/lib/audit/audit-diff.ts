@@ -25,6 +25,10 @@ export const AUDIT_ACTIONS = [
   "assistant.queried",
   "assistant.tool_called",
   "assistant.blocked",
+  "event.created",
+  "event.updated",
+  "event.deleted",
+  "event.attendees_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
