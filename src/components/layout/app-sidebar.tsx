@@ -10,6 +10,7 @@ import {
   Users,
   Columns3,
   BarChart3,
+  CalendarDays,
   MailCheck,
   Settings,
   Copy,
@@ -25,6 +26,7 @@ import { LocaleSwitcher } from "@/components/i18n/locale-switcher";
 import { useSessionAccess } from "@/components/session-access";
 import { useUnreadCounts } from "@/components/correo/use-unread-counts";
 import { formatUnreadBadge } from "@/lib/email/thread-state";
+import { canViewCalendar } from "@/lib/events/ui-access";
 import { BrandMark } from "@/components/brand/brand-mark";
 
 const NAV = [
@@ -33,6 +35,7 @@ const NAV = [
   { href: "/leads", labelKey: "nav.leads", icon: Users },
   { href: "/kanban", labelKey: "nav.kanban", icon: Columns3 },
   { href: "/stats", labelKey: "nav.statistics", icon: BarChart3 },
+  { href: "/calendario", labelKey: "nav.calendar", icon: CalendarDays },
   { href: "/correo", labelKey: "nav.correo", icon: MailCheck },
   { href: "/asistente", labelKey: "nav.assistant", icon: Sparkles },
   { href: "/duplicates", labelKey: "nav.duplicates", icon: Copy },
@@ -40,14 +43,14 @@ const NAV = [
   { href: "/settings", labelKey: "nav.settings", icon: Settings },
 ];
 
-const HIDDEN_FOR_VISITOR = new Set(["/correo", "/settings", "/asistente"]);
+const HIDDEN_FOR_VISITOR = new Set(["/correo", "/settings", "/asistente", "/calendario"]);
 
 export function AppSidebar() {
   const t = useTranslations();
   const pathname = usePathname();
   const router = useRouter();
   const { open, close, navId } = useNavChrome();
-  const { isVisitor, canUseCorreo } = useSessionAccess();
+  const { isVisitor, canUseCorreo, role } = useSessionAccess();
   const { counts: correoUnread } = useUnreadCounts(canUseCorreo && !isVisitor);
   const correoBadge = formatUnreadBadge(correoUnread.inbox);
   const asideRef = useRef<HTMLElement>(null);
@@ -173,6 +176,7 @@ export function AppSidebar() {
         {NAV.filter((item) => {
           if (isVisitor && HIDDEN_FOR_VISITOR.has(item.href)) return false;
           if (item.href === "/correo" && !canUseCorreo) return false;
+          if (item.href === "/calendario" && !canViewCalendar(role)) return false;
           return true;
         }).map(({ href, labelKey, icon: Icon }) => {
           const active =

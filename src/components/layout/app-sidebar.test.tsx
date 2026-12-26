@@ -4,7 +4,12 @@ import { renderWithIntl } from "@/test/i18n-wrapper";
 import { UNREAD_CHANGED_EVENT } from "@/lib/email/thread-state";
 import { AppSidebar } from "./app-sidebar";
 
-const access = vi.hoisted(() => ({ isAdmin: true, canUseCorreo: true, isVisitor: false }));
+const access = vi.hoisted(() => ({
+  isAdmin: true,
+  canUseCorreo: true,
+  isVisitor: false,
+  role: "Admin" as string | null,
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/correo",
@@ -32,6 +37,7 @@ beforeEach(() => {
   access.isAdmin = true;
   access.canUseCorreo = true;
   access.isVisitor = false;
+  access.role = "Admin";
   inboxUnread = 4;
   vi.stubGlobal(
     "fetch",
@@ -89,5 +95,28 @@ describe("AppSidebar: contador de Correo", () => {
     renderWithIntl(<AppSidebar />);
     await screen.findByText("WORKSPACE");
     expect(screen.queryByRole("link", { name: "Asistente", hidden: true })).toBeNull();
+  });
+});
+
+describe("AppSidebar: Calendario", () => {
+  it("Admin, Seller y Viewer ven el acceso a /calendario", () => {
+    for (const role of ["Admin", "Seller", "Viewer"]) {
+      cleanup();
+      access.role = role;
+      renderWithIntl(<AppSidebar />);
+      const link = screen.getByRole("link", { name: "Calendario", hidden: true });
+      expect(link.getAttribute("href")).toBe("/calendario");
+    }
+  });
+
+  it("se oculta sin rol de calendario (p. ej. Dev) y para visitantes de la demo", () => {
+    access.role = "Dev";
+    renderWithIntl(<AppSidebar />);
+    expect(screen.queryByRole("link", { name: "Calendario", hidden: true })).toBeNull();
+    cleanup();
+    access.role = "Viewer";
+    access.isVisitor = true;
+    renderWithIntl(<AppSidebar />);
+    expect(screen.queryByRole("link", { name: "Calendario", hidden: true })).toBeNull();
   });
 });

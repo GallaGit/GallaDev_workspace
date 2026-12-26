@@ -22,7 +22,116 @@
     "exitDemo": "Salir de la demo",
     "developedBy": "developed by GallaDev",
     "correoUnread": "{count} sin leer",
-    "assistant": "Asistente"
+    "assistant": "Asistente",
+    "calendar": "Calendario"
+  },
+  "calendar": {
+    "title": "Calendario",
+    "subtitle": "Citas, llamadas y seguimientos (hora de Madrid)",
+    "today": "Hoy",
+    "prev": "Anterior",
+    "next": "Siguiente",
+    "new": "Nueva cita",
+    "loading": "Cargando calendario…",
+    "loadError": "No se pudo cargar el calendario",
+    "empty": "Sin elementos en este periodo.",
+    "allDay": "Todo el día",
+    "viewsAria": "Vista del calendario",
+    "filtersAria": "Filtrar por tipo",
+    "readOnlyNotice": "Solo consulta: no puedes crear ni editar citas.",
+    "moreItems": "+{count} más",
+    "noTitle": "(sin título)",
+    "timezoneFixed": "Europe/Madrid (fija)",
+    "views": {
+      "month": "Mes",
+      "week": "Semana",
+      "day": "Día",
+      "agenda": "Agenda"
+    },
+    "kinds": {
+      "call": "Llamada",
+      "meeting": "Reunión",
+      "other": "Otro",
+      "follow_up": "Seguimiento"
+    },
+    "status": {
+      "scheduled": "Programada",
+      "done": "Hecha",
+      "canceled": "Cancelada",
+      "no_show": "No se presentó"
+    },
+    "followUp": {
+      "label": "Seguimiento",
+      "readOnly": "Aviso de día completo, solo lectura",
+      "openLead": "Abrir lead"
+    },
+    "form": {
+      "createTitle": "Nueva cita",
+      "editTitle": "Editar cita",
+      "title": "Título",
+      "type": "Tipo",
+      "startDate": "Fecha de inicio",
+      "startTime": "Hora de inicio",
+      "endDate": "Fecha de fin",
+      "endTime": "Hora de fin",
+      "meetingUrl": "Enlace de la reunión (https)",
+      "lead": "Lead",
+      "internal": "Reunión interna (sin lead)",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "cancel": "Cancelar",
+      "created": "Cita creada",
+      "saved": "Cita guardada",
+      "saveError": "No se pudo guardar la cita",
+      "attendeesAfterCreate": "Podrás añadir asistentes tras crear la cita."
+    },
+    "detail": {
+      "when": "Cuándo",
+      "lead": "Lead",
+      "internalMeeting": "Reunión interna",
+      "link": "Abrir enlace",
+      "outcome": "Resultado",
+      "loadError": "No se pudo cargar la cita",
+      "edit": "Editar",
+      "delete": "Borrar",
+      "confirmDelete": "Confirmar borrado",
+      "deleted": "Cita borrada",
+      "deleteError": "No se pudo borrar la cita",
+      "close": "Cerrar",
+      "readOnly": "Solo lectura"
+    },
+    "statusActions": {
+      "label": "Estado",
+      "markDone": "Marcar como hecha",
+      "noteLabel": "Nota de resultado (opcional)",
+      "confirmDone": "Confirmar hecha",
+      "cancel": "Cancelar cita",
+      "noShow": "No se presentó",
+      "reschedule": "Volver a programada",
+      "updated": "Estado actualizado",
+      "updateError": "No se pudo cambiar el estado",
+      "activityFailed": "Estado guardado, pero no se pudo registrar en la actividad del lead"
+    },
+    "attendees": {
+      "title": "Asistentes",
+      "none": "Sin asistentes",
+      "loadError": "No se pudieron cargar los asistentes",
+      "save": "Guardar asistentes",
+      "saved": "Asistentes actualizados",
+      "saveError": "No se pudieron guardar los asistentes",
+      "you": "Tú",
+      "unnamed": "Usuario {role}",
+      "adminRole": "Admin",
+      "sellerRole": "Seller"
+    },
+    "leadBlock": {
+      "title": "Citas",
+      "loading": "Cargando citas…",
+      "loadError": "No se pudieron cargar las citas",
+      "empty": "Este lead no tiene citas.",
+      "new": "Agendar cita",
+      "unitedWith": "Vinculada a este lead"
+    }
   },
   "topbar": {
     "openMenu": "Abrir menú",

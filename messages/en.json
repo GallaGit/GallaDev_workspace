@@ -22,7 +22,116 @@
     "exitDemo": "Exit demo",
     "developedBy": "developed by GallaDev",
     "correoUnread": "{count} unread",
-    "assistant": "Assistant"
+    "assistant": "Assistant",
+    "calendar": "Calendar"
+  },
+  "calendar": {
+    "title": "Calendar",
+    "subtitle": "Appointments, calls and follow-ups (Madrid time)",
+    "today": "Today",
+    "prev": "Previous",
+    "next": "Next",
+    "new": "New appointment",
+    "loading": "Loading calendar…",
+    "loadError": "Could not load the calendar",
+    "empty": "Nothing in this period.",
+    "allDay": "All day",
+    "viewsAria": "Calendar view",
+    "filtersAria": "Filter by type",
+    "readOnlyNotice": "View only: you cannot create or edit appointments.",
+    "moreItems": "+{count} more",
+    "noTitle": "(untitled)",
+    "timezoneFixed": "Europe/Madrid (fixed)",
+    "views": {
+      "month": "Month",
+      "week": "Week",
+      "day": "Day",
+      "agenda": "Agenda"
+    },
+    "kinds": {
+      "call": "Call",
+      "meeting": "Meeting",
+      "other": "Other",
+      "follow_up": "Follow-up"
+    },
+    "status": {
+      "scheduled": "Scheduled",
+      "done": "Done",
+      "canceled": "Canceled",
+      "no_show": "No-show"
+    },
+    "followUp": {
+      "label": "Follow-up",
+      "readOnly": "All-day reminder, read only",
+      "openLead": "Open lead"
+    },
+    "form": {
+      "createTitle": "New appointment",
+      "editTitle": "Edit appointment",
+      "title": "Title",
+      "type": "Type",
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time",
+      "meetingUrl": "Meeting link (https)",
+      "lead": "Lead",
+      "internal": "Internal meeting (no lead)",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "created": "Appointment created",
+      "saved": "Appointment saved",
+      "saveError": "Could not save the appointment",
+      "attendeesAfterCreate": "You can add attendees after creating the appointment."
+    },
+    "detail": {
+      "when": "When",
+      "lead": "Lead",
+      "internalMeeting": "Internal meeting",
+      "link": "Open link",
+      "outcome": "Outcome",
+      "loadError": "Could not load the appointment",
+      "edit": "Edit",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "deleted": "Appointment deleted",
+      "deleteError": "Could not delete the appointment",
+      "close": "Close",
+      "readOnly": "Read only"
+    },
+    "statusActions": {
+      "label": "Status",
+      "markDone": "Mark as done",
+      "noteLabel": "Outcome note (optional)",
+      "confirmDone": "Confirm done",
+      "cancel": "Cancel appointment",
+      "noShow": "No-show",
+      "reschedule": "Back to scheduled",
+      "updated": "Status updated",
+      "updateError": "Could not change the status",
+      "activityFailed": "Status saved, but it could not be recorded in the lead activity"
+    },
+    "attendees": {
+      "title": "Attendees",
+      "none": "No attendees",
+      "loadError": "Could not load attendees",
+      "save": "Save attendees",
+      "saved": "Attendees updated",
+      "saveError": "Could not save attendees",
+      "you": "You",
+      "unnamed": "{role} user",
+      "adminRole": "Admin",
+      "sellerRole": "Seller"
+    },
+    "leadBlock": {
+      "title": "Appointments",
+      "loading": "Loading appointments…",
+      "loadError": "Could not load appointments",
+      "empty": "This lead has no appointments.",
+      "new": "Schedule appointment",
+      "unitedWith": "Linked to this lead"
+    }
   },
   "topbar": {
     "openMenu": "Open menu",
