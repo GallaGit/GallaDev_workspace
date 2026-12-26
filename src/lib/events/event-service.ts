@@ -377,7 +377,12 @@ export function madridDate(iso: string): string {
 export async function getCalendar(
   deps: EventDeps,
   session: EventActorSession,
-  query: { from: string | null; to: string | null; types: string | null },
+  query: {
+    from: string | null;
+    to: string | null;
+    types: string | null;
+    leadId?: string | null;
+  },
 ): Promise<Result<{ items: CalendarItem[] }>> {
   const from = query.from ? Date.parse(query.from) : NaN;
   const to = query.to ? Date.parse(query.to) : NaN;
@@ -396,6 +401,10 @@ export async function getCalendar(
     return fail(400, `El rango máximo es de ${MAX_RANGE_DAYS} días`, "range_too_large");
   }
 
+  if (query.leadId && !UUID_RE.test(query.leadId)) {
+    return fail(400, "leadId no válido", "invalid_lead");
+  }
+
   let wanted: Set<string> = new Set(CALENDAR_TYPES);
   if (query.types) {
     const parts = query.types.split(",").map((t) => t.trim()).filter(Boolean);
@@ -412,6 +421,7 @@ export async function getCalendar(
     const events = await deps.store.listEvents({
       from: new Date(from).toISOString(),
       to: new Date(to).toISOString(),
+      ...(query.leadId ? { leadId: query.leadId } : {}),
     });
     const leadIds = [...new Set(events.map((e) => e.leadId).filter((x): x is string => !!x))];
     const leads = new Map<string, LeadRef | null>();
@@ -436,7 +446,7 @@ export async function getCalendar(
     }
   }
 
-  if (wanted.has("follow_up")) {
+  if (wanted.has("follow_up") && !query.leadId) {
     const rows = await deps.store.listFollowUps({
       fromDate: madridDate(new Date(from).toISOString()),
       toDate: madridDate(new Date(to - 1).toISOString()),

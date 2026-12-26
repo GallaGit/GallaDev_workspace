@@ -1,7 +1,7 @@
 # Calendario — Requisito Futuro
 
-> **Estado:** propuesto; C1 hecho (tablas `events` y `event_attendees`, RLS y dominio; PR #141); C2 (API de eventos y `GET /api/calendar`) en curso; el resto no implementado · requisitos de Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-11-30
-> **No presentar como comportamiento actual:** existen la tabla `events` (C1) y, con C2 fusionado, las rutas `/api/events` y `GET /api/calendar`; **no** existen la ruta `/calendario` (UI, C3), las rutas `/api/calendar/google*` ni la integración con Google.
+> **Estado:** propuesto; C1 hecho (tablas `events` y `event_attendees`, RLS y dominio; PR #141); C2 hecho (API de eventos y `GET /api/calendar`; PR #142); C3 (UI `/calendario` y bloque de citas en la ficha del lead) en curso; el resto no implementado · requisitos de Ociel; el resto es borrador pendiente de validación · **Actualizado:** 2026-11-30
+> **No presentar como comportamiento actual:** existen la tabla `events` (C1), las rutas `/api/events` y `GET /api/calendar` (C2) y, con C3 fusionado, la página `/calendario` y el bloque de citas de la ficha del lead; **no** existen las rutas `/api/calendar/google*` ni la integración con Google.
 > Versión en inglés: [`calendar.md`](./calendar.md).
 
 ## 1. Contexto y objetivo
@@ -232,7 +232,7 @@ Todas exigen sesión (`requireApiSession`). Escritura de eventos: Admin y Seller
 
 | Método y ruta | Descripción |
 | --- | --- |
-| `GET /api/calendar?from&to&types&user&project` | Rango de elementos: eventos + entregas + seguimientos, filtrados por rol (el Dev solo recibe entregas de sus proyectos). Paginado por rango, máximo 366 días. |
+| `GET /api/calendar?from&to&types&user&project&leadId` | Rango de elementos: eventos + entregas + seguimientos, filtrados por rol (el Dev solo recibe entregas de sus proyectos). Paginado por rango, máximo 366 días. |
 | `POST /api/events` | Crea `{ leadId?, projectId?, type, title, startsAt, endsAt, allDay?, timezone?, location?, meetingUrl?, notes?, attendees? }`. |
 | `GET/PATCH/DELETE /api/events/:id` | Detalle, edición y borrado. |
 | `PUT /api/events/:id/attendees` | `{ userIds: [...] }`; valida acceso al lead. |
@@ -305,8 +305,8 @@ Las migraciones las aplica Ociel a mano en producción, como en las demás featu
 | --- | --- | --- | --- |
 | C0 | **Hecho (30 Nov 2026):** D1–D5 resueltas (Q1, Q2, Q9, Q12, Q18) y `due_date` fijado en la spec de Proyectos/Issues (D7 de esa spec, sin cambios de código). | — | — |
 | C1 | **Hecho: fusionado (PR #141, 25 Dic 2026), migración aplicada.** Migración `events` (con `lead_id` nulo, D2) y `event_attendees` con RLS y triggers (asistentes con acceso al lead; reuniones sin lead: creador, asistentes y Admin); dominio `src/lib/domain/event.ts`; tests de RLS (Admin/Seller/Viewer/Dev). `due_date` ya no es una migración aparte: viene en P1/P4 de Proyectos/Issues (D1). | C0 | Medio (RLS) |
-| C2 | **En curso (26 Dic 2026).** API de eventos + `GET /api/calendar` (eventos + seguimientos) y auditoría `event.*`; helper de acceso con tests unitarios (Viewer y Dev 403). | C1 | Bajo |
-| C3 | UI `/calendario`: mes/semana/día/agenda, filtros, formulario, bloque en la ficha del lead; i18n; zona `Europe/Madrid`. | C2 | Medio (UI de calendario) |
+| C2 | **Hecho: fusionado (PR #142, 26 Dic 2026).** API de eventos + `GET /api/calendar` (eventos + seguimientos) y auditoría `event.*`; helper de acceso con tests unitarios (Viewer y Dev 403). | C1 | Bajo |
+| C3 | **En curso (26 Dic 2026).** UI `/calendario`: mes/semana/día/agenda, filtros, formulario, bloque en la ficha del lead; i18n; zona `Europe/Madrid`. | C2 | Medio (UI de calendario) |
 | C4 | Entregas en el calendario: lectura de `issues.due_date`/`projects.due_date` con visibilidad por rol (incluye Dev miembro). | C3 y P1/P4 de Proyectos/Issues (`due_date`, D1) | Bajo |
 | C5 | Google G1, parte 1: cifrado de tokens, tabla `calendar_connections`, OAuth connect/callback/disconnect, auditoría `calendar.google_*`. Sin sincronizar aún. | C2 | Alto (OAuth y secretos) |
 | C6 | Google G1, parte 2: empuje GDW → Google (calendario «GDW», `event_google_links`, cola con reintento, sin datos de contacto), reglas de fallo y pérdida de acceso. | C5 | Alto |

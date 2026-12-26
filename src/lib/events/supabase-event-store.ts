@@ -96,12 +96,18 @@ export class SupabaseEventStore implements EventStore {
     return data ? mapEventRow(data as unknown as EventRow) : null;
   }
 
-  async listEvents(range: { from: string; to: string }): Promise<EventRecord[]> {
-    const { data, error } = await this.session
+  async listEvents(range: {
+    from: string;
+    to: string;
+    leadId?: string;
+  }): Promise<EventRecord[]> {
+    let query = this.session
       .from("events")
       .select(EVENT_COLUMNS)
       .lt("starts_at", range.to)
-      .gte("ends_at", range.from)
+      .gte("ends_at", range.from);
+    if (range.leadId) query = query.eq("lead_id", range.leadId);
+    const { data, error } = await query
       .order("starts_at", { ascending: true })
       .limit(2000);
     if (error) throw new Error(`events list: ${error.message}`);

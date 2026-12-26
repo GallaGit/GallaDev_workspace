@@ -53,7 +53,11 @@ export interface FollowUpRow extends LeadRef {
  */
 export interface EventStore {
   getEvent(id: string): Promise<EventRecord | null>;
-  listEvents(range: { from: string; to: string }): Promise<EventRecord[]>;
+  listEvents(range: {
+    from: string;
+    to: string;
+    leadId?: string;
+  }): Promise<EventRecord[]>;
   insertEvent(row: EventInsert): Promise<EventRecord>;
   updateEvent(id: string, patch: EventPatch): Promise<EventRecord | null>;
   deleteEvent(id: string): Promise<boolean>;

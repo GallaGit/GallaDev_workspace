@@ -340,3 +340,18 @@ describe("removeStaleAttendeesForLead", () => {
     expect(audits).toHaveLength(0);
   });
 });
+
+describe("getCalendar leadId", () => {
+  const range = { from: "2026-12-01T00:00:00+01:00", to: "2027-01-01T00:00:00+01:00", types: null };
+
+  it("limita a los eventos del lead y omite seguimientos", async () => {
+    store.seedEvent({ id: "eeeeeeee-0000-4000-8000-0000000000a1", leadId: L1, createdBy: A });
+    store.seedEvent({ id: "eeeeeeee-0000-4000-8000-0000000000a2", leadId: L2, createdBy: A });
+    const r = await getCalendar(deps, admin, { ...range, leadId: L1 });
+    expect(r.ok && r.data.items.map((i) => i.id)).toEqual(["eeeeeeee-0000-4000-8000-0000000000a1"]);
+  });
+
+  it("leadId no uuid -> 400", async () => {
+    expect(await getCalendar(deps, admin, { ...range, leadId: "x" })).toMatchObject({ status: 400 });
+  });
+});
