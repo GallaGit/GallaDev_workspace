@@ -7,6 +7,7 @@ import {
 } from "@/lib/leads/enforce-lead-write";
 import { validateLeadPatch } from "@/lib/leads/validate-lead-patch";
 import { logAudit } from "@/lib/audit/log-audit";
+import { cleanupEventAttendeesAfterReassign } from "@/lib/events/lead-reassign";
 import { leadUpdateAction, leadUpdateDiff } from "@/lib/audit/audit-diff";
 
 export const dynamic = "force-dynamic";
@@ -70,6 +71,13 @@ export async function PATCH(request: Request, ctx: Ctx) {
         entityId: id,
         diff: leadUpdateDiff(before as Record<string, unknown> | null, gate.patch),
       });
+      if (gate.patch.responsibleId !== undefined) {
+        await cleanupEventAttendeesAfterReassign(
+          actor,
+          id,
+          gate.patch.responsibleId,
+        );
+      }
     }
     return NextResponse.json({ lead });
   } catch (e) {

@@ -126,3 +126,28 @@ export const eventOutcomeSchema = z.object({
 });
 
 export type EventOutcomeInput = z.infer<typeof eventOutcomeSchema>;
+
+export const eventUpdateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    type: z.enum(EVENT_TYPES),
+    startsAt: isoDateTime,
+    endsAt: isoDateTime,
+    meetingUrl: httpsUrl.nullable(),
+    status: z.enum(EVENT_STATUSES),
+    outcomeNote: z
+      .string()
+      .trim()
+      .max(5000)
+      .nullable()
+      .transform((v) => (v === "" ? null : v)),
+  })
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: "Sin cambios" });
+
+export type EventUpdateInput = z.infer<typeof eventUpdateSchema>;
+
+export const eventAttendeesSchema = z.object({
+  userIds: z.array(z.uuid()).max(50),
+});
