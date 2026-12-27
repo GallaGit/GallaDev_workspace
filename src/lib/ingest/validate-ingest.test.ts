@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appendIngestNote,
   INGEST_SOURCE,
+  extractEmployeesFromMessage,
   mapIngestToLeadCreate,
   validateIngest,
 } from "./validate-ingest";
@@ -89,5 +90,55 @@ describe("appendIngestNote", () => {
     expect(appendIngestNote(null, "Nuevo mensaje", at)).toBe(
       "[web-galladev · 2026-09-16]\nNuevo mensaje",
     );
+  });
+});
+
+describe("extractEmployeesFromMessage", () => {
+  const msg = (v: string) => `Necesitamos automatizar cosas.\nTamaño: ${v}\nGracias`;
+  it.each([
+    ["Solo yo", 1],
+    ["Just me", 1],
+    ["1", 1],
+    ["2–5", 3],
+    ["2-5", 3],
+    ["6–15", 10],
+    ["6 - 15", 10],
+    ["16–50", 30],
+    ["16-50", 30],
+    ["Más de 50", 50],
+    ["MORE THAN 50", 50],
+    ["50+", 50],
+    ["Prefiero no decirlo", null],
+    ["I'd rather not say", null],
+    ["raro", null],
+  ])("%s -> %s", (v, expected) => {
+    expect(extractEmployeesFromMessage(msg(v))).toBe(expected);
+  });
+
+  it("tolera Size: y mayúsculas", () => {
+    expect(extractEmployeesFromMessage("hola\nSIZE: 6-15")).toBe(10);
+  });
+
+  it("null sin línea Tamaño", () => {
+    expect(extractEmployeesFromMessage("Mensaje sin tramo alguno")).toBeNull();
+  });
+
+  it("validateIngest prioriza employees del payload y conserva notes", () => {
+    const base = {
+      name: "Ana Lopez",
+      email: "ana@example.com",
+      message: "Necesitamos automatizar cosas.\nTamaño: 6–15",
+    };
+    const a = validateIngest(base).value!;
+    expect(a.employees).toBe(10);
+    expect(mapIngestToLeadCreate(a)).toMatchObject({
+      employees: 10,
+      notes: base.message,
+    });
+    expect(validateIngest({ ...base, employees: 42 }).value!.employees).toBe(42);
+    expect(validateIngest({ ...base, employees: -3 }).value!.employees).toBe(10);
+    const none = validateIngest({ ...base, message: "Mensaje largo sin tramo alguno" })
+      .value!;
+    expect(mapIngestToLeadCreate(none)).not.toHaveProperty("employees");
   });
 });

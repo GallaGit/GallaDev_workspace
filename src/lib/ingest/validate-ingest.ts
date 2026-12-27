@@ -16,6 +16,7 @@ export const INGEST_EMAIL_MAX = 320;
 export const INGEST_COMPANY_MAX = 100;
 export const INGEST_MSG_MIN = 20;
 export const INGEST_MSG_MAX = 2000;
+export const INGEST_EMPLOYEES_MAX = 100000;
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/;
 const NAME_RE = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ'’\-.\s]+$/;
@@ -26,6 +27,7 @@ export interface IngestPayload {
   company?: unknown;
   message: unknown;
   origin?: unknown;
+  employees?: unknown;
 }
 
 export type IngestField = "name" | "email" | "company" | "message" | "origin";
@@ -40,11 +42,50 @@ export interface IngestValidation {
     email: string;
     company: string;
     message: string;
+    employees: number | null;
   } | null;
 }
 
 function cleanSpaces(value: unknown): string {
   return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+const EMPLOYEES_LINE_RE = /^[ \t]*(?:tamaño|tamano|size)[ \t]*:[ \t]*(.*?)[ \t]*$/im;
+
+const EMPLOYEES_BANDS: Record<string, number> = {
+  "solo yo": 1,
+  "just me": 1,
+  "1": 1,
+  "2-5": 3,
+  "6-15": 10,
+  "16-50": 30,
+  "más de 50": 50,
+  "mas de 50": 50,
+  "more than 50": 50,
+  "50+": 50,
+};
+
+/** Número orientativo de empleados a partir de la línea `Tamaño: ...` del mensaje. */
+export function extractEmployeesFromMessage(message: string): number | null {
+  const match = EMPLOYEES_LINE_RE.exec(message);
+  if (!match) return null;
+  const key = match[1]
+    .toLowerCase()
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+  return EMPLOYEES_BANDS[key] ?? null;
+}
+
+function parseEmployees(raw: unknown): number | null {
+  const n =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d+$/.test(raw.trim())
+        ? Number(raw.trim())
+        : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= INGEST_EMPLOYEES_MAX ? n : null;
 }
 
 export function validateIngest(raw: Record<string, unknown>): IngestValidation {
@@ -89,7 +130,16 @@ export function validateIngest(raw: Record<string, unknown>): IngestValidation {
   return {
     ok,
     errors,
-    value: ok ? { name, email, company, message } : null,
+    value: ok
+      ? {
+          name,
+          email,
+          company,
+          message,
+          employees:
+            parseEmployees(raw.employees) ?? extractEmployeesFromMessage(message),
+        }
+      : null,
   };
 }
 
@@ -103,6 +153,7 @@ export function mapIngestToLeadCreate(value: {
   email: string;
   company: string;
   message: string;
+  employees?: number | null;
 }): LeadCreateInput {
   return {
     companyName: value.company || value.name,
@@ -110,6 +161,7 @@ export function mapIngestToLeadCreate(value: {
     manager: value.name,
     notes: value.message,
     source: INGEST_SOURCE,
+    ...(value.employees != null ? { employees: value.employees } : {}),
   };
 }
 
