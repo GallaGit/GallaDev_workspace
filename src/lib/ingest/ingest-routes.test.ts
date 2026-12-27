@@ -235,6 +235,63 @@ describe("POST /api/ingest/lead", () => {
   });
 });
 
+describe("POST /api/ingest/lead employees", () => {
+  const sizeBody = JSON.stringify({
+    name: "Ana Lopez",
+    email: "ana@example.com",
+    message: "Necesitamos automatizar la facturacion.\nTamaño: 6–15",
+  });
+  const dupe = (employees: number | null) => ({
+    id: "lead-9",
+    companyName: "Acme",
+    email: "ana@example.com",
+    phone: null,
+    website: null,
+    notes: null,
+    employees,
+  });
+
+  it("rellena employees al crear y mantiene la línea en notes", async () => {
+    repo.create.mockResolvedValueOnce({ id: "lead-new" });
+    const { POST } = await import("@/app/api/ingest/lead/route");
+    const res = await POST(
+      ingestRequest(LEAD_URL, { body: sizeBody, ip: "198.51.100.50" }),
+    );
+    expect(res.status).toBe(201);
+    expect(repo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        employees: 10,
+        notes: expect.stringContaining("Tamaño: 6–15"),
+      }),
+    );
+  });
+
+  it("en duplicado rellena employees solo si estaba null", async () => {
+    repo.list.mockResolvedValue([dupe(null)]);
+    repo.update.mockResolvedValue({ id: "lead-9" });
+    const { POST } = await import("@/app/api/ingest/lead/route");
+    const res = await POST(
+      ingestRequest(LEAD_URL, { body: sizeBody, ip: "198.51.100.51" }),
+    );
+    expect(res.status).toBe(200);
+    expect(repo.update).toHaveBeenCalledWith(
+      "lead-9",
+      expect.objectContaining({ employees: 10 }),
+    );
+  });
+
+  it("en duplicado no pisa un employees existente", async () => {
+    repo.list.mockResolvedValue([dupe(7)]);
+    repo.update.mockResolvedValue({ id: "lead-9" });
+    const { POST } = await import("@/app/api/ingest/lead/route");
+    const res = await POST(
+      ingestRequest(LEAD_URL, { body: sizeBody, ip: "198.51.100.52" }),
+    );
+    expect(res.status).toBe(200);
+    expect(repo.update.mock.calls[0][1]).not.toHaveProperty("employees");
+  });
+});
+
 describe("POST /api/ingest/n8n (retirada)", () => {
   it("410 sin autenticar ni tocar el repositorio", async () => {
     const { POST } = await import("@/app/api/ingest/n8n/route");

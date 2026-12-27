@@ -159,6 +159,9 @@ export async function POST(request: Request) {
       const current = existing.find((l) => l.id === emailDupe.id);
       const merged = await repo.update(emailDupe.id, {
         notes: appendIngestNote(current?.notes ?? null, result.value.message),
+        ...(current?.employees == null && result.value.employees != null
+          ? { employees: result.value.employees }
+          : {}),
       });
       await safeSendEmails({
         name: result.value.name,
