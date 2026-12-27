@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Lead } from "@/lib/domain/lead";
 import { LeadDrawer } from "@/components/leads/lead-drawer";
 import { useUiStore } from "@/store/ui-store";
@@ -11,6 +11,7 @@ const access = vi.hoisted(() => ({
   ready: true,
   isAdmin: true,
   userId: "me-id" as string | null,
+  canWrite: true as boolean,
 }));
 
 vi.mock("sonner", () => ({
@@ -21,7 +22,7 @@ vi.mock("@/components/session-access", () => ({
   useSessionAccess: () => ({
     role: access.isAdmin ? "Admin" : "Seller",
     ready: access.ready,
-    canWriteLeads: true,
+    canWriteLeads: access.canWrite,
     canUseCorreo: false,
     isAdmin: access.isAdmin,
     isVisitor: false,
@@ -64,6 +65,7 @@ beforeEach(() => {
   access.ready = true;
   access.isAdmin = true;
   access.userId = "me-id";
+  access.canWrite = true;
   useUiStore.setState({ leads: [lead], selectedLeadId: "lead-1" });
   vi.stubGlobal(
     "fetch",
@@ -122,5 +124,38 @@ describe("LeadDrawer responsable (deep link)", () => {
     expect(optionTexts()).toContain("Otra persona");
     expect(document.body.textContent).not.toContain(UUID);
     expect(vi.mocked(fetch)).not.toHaveBeenCalledWith("/api/team");
+  });
+});
+
+describe("LeadDrawer edición de lead", () => {
+  it("muestra Editar y actualiza el lead mostrado al guardar", async () => {
+    const updated = { ...lead, companyName: "Acme Nueva" } as Lead;
+    vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) => {
+      if (url === "/api/team") return Promise.resolve(json({ members: [] }));
+      if (url === "/api/leads/lead-1" && init?.method === "PATCH") {
+        return Promise.resolve(json({ lead: updated }));
+      }
+      if (url === "/api/leads/lead-1") return Promise.resolve(json({ lead }));
+      return Promise.resolve(json({}));
+    }) as typeof fetch);
+    renderWithIntl(<LeadDrawer />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    const input = await screen.findByLabelText(/^Empresa/);
+    fireEvent.change(input, { target: { value: "Acme Nueva" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() =>
+      expect(useUiStore.getState().leads[0].companyName).toBe("Acme Nueva"),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Editar lead")).toBeNull(),
+    );
+    expect(document.body.textContent).toContain("Acme Nueva");
+  });
+
+  it("oculta Editar sin permiso de escritura", async () => {
+    access.canWrite = false;
+    renderWithIntl(<LeadDrawer />);
+    await waitFor(() => screen.getByTestId("lead-responsible"));
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
   });
 });

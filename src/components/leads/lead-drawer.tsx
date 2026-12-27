@@ -14,6 +14,7 @@ import {
   Trash2,
   ScanSearch,
   Loader2,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
@@ -25,6 +26,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EditLeadDialog } from "@/components/leads/edit-lead-dialog";
 import { EmailEditor } from "@/components/leads/email-editor";
 import { AiAnalysisPanel } from "@/components/leads/ai-analysis-panel";
 import { LeadHistorySection } from "@/components/audit/lead-history-section";
@@ -114,6 +116,7 @@ function LeadDrawerBody({
   const t = useTranslations("leads.drawer");
   const tStatus = useTranslations("leadStatus");
   const tAi = useTranslations("leads.ai");
+  const tEdit = useTranslations("leads.edit");
   const tConfidence = useTranslations("confidence");
   const tProvince = useTranslations("province");
   const tService = useTranslations("service");
@@ -130,6 +133,7 @@ function LeadDrawerBody({
   const [loading, setLoading] = useState(true);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -484,6 +488,15 @@ function LeadDrawerBody({
               <Button
                 variant="outline"
                 size="sm"
+                title={tEdit("trigger")}
+                onClick={() => setEditOpen(true)}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                {tEdit("trigger")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 title={t("detectHint")}
                 disabled={analyzing || loading}
                 onClick={() => void detectPains()}
@@ -728,6 +741,18 @@ function LeadDrawerBody({
           </div>
         </DialogContent>
       </Dialog>
+
+      {canWriteLeads && lead ? (
+        <EditLeadDialog
+          lead={lead}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          onSaved={(updated) => {
+            setLead(updated);
+            upsertLead(updated);
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -99,7 +99,12 @@ const servicesField = z
 
 export const leadPatchSchema = z.strictObject(
   {
-    companyName: z.string({ error: "La empresa debe ser texto" }).optional(),
+    companyName: z
+      .string({ error: "La empresa debe ser texto" })
+      .refine((value) => value.trim() !== "", {
+        error: "La empresa no puede estar vacía",
+      })
+      .optional(),
     website: nullableFormat(
       "La web debe ser texto",
       "URL no válida",
