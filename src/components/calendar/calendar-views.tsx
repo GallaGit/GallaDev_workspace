@@ -79,8 +79,12 @@ function ItemChip({
         KIND_STYLE[item.type],
         dim && "line-through opacity-60",
         item.status === "done" && "opacity-80",
+        item.status === "pending" && "border border-dashed border-current",
       )}
     >
+      {item.status === "pending" ? (
+        <span data-testid="calendar-item-pending" className="mr-1 font-semibold">{t("status.pending")}:</span>
+      ) : null}
       {showTime ? `${time} ` : ""}
       {item.title || t("noTitle")}
     </button>
