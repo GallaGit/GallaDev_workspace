@@ -7,6 +7,19 @@ import {
 } from "@/lib/leads/validate-lead-patch";
 
 describe("validateLeadPatch", () => {
+  it("rejects an empty or blank companyName", () => {
+    for (const companyName of ["", "   "]) {
+      const result = validateLeadPatch({ companyName });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.fieldErrors.companyName).toBe(
+          "La empresa no puede estar vacía",
+        );
+      }
+    }
+    expect(validateLeadPatch({ companyName: "Acme" }).ok).toBe(true);
+  });
+
   it("accepts a partial status patch and returns it unchanged", () => {
     const result = validateLeadPatch({ status: "Validado" });
     expect(result.ok).toBe(true);
