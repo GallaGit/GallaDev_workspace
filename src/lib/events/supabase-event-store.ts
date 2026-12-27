@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { EventStatus, EventType } from "@/lib/domain/event";
+import type { BookingFormat, BookingKind, EventSource, EventStatus, EventType } from "@/lib/domain/event";
 import type {
   EventInsert,
   EventPatch,
@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 const EVENT_COLUMNS =
-  "id,lead_id,type,status,title,starts_at,ends_at,timezone,meeting_url,outcome_note,created_by,created_at,updated_at,event_attendees(user_id)";
+  "id,lead_id,type,status,title,starts_at,ends_at,timezone,meeting_url,outcome_note,booking_kind,booking_format,booking_notes,source,created_by,created_at,updated_at,event_attendees(user_id)";
 
 interface EventRow {
   id: string;
@@ -25,6 +25,10 @@ interface EventRow {
   timezone: string;
   meeting_url: string | null;
   outcome_note: string | null;
+  booking_kind: BookingKind | null;
+  booking_format: BookingFormat | null;
+  booking_notes: string | null;
+  source: EventSource;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -43,6 +47,10 @@ export function mapEventRow(row: EventRow): EventRecord {
     timezone: row.timezone,
     meetingUrl: row.meeting_url,
     outcomeNote: row.outcome_note,
+    bookingKind: row.booking_kind ?? null,
+    bookingFormat: row.booking_format ?? null,
+    bookingNotes: row.booking_notes ?? null,
+    source: row.source ?? "workspace",
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

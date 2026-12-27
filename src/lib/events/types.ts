@@ -1,4 +1,4 @@
-import type { EventStatus, EventType } from "@/lib/domain/event";
+import type { BookingFormat, BookingKind, EventSource, EventStatus, EventType } from "@/lib/domain/event";
 
 export interface EventRecord {
   id: string;
@@ -11,6 +11,10 @@ export interface EventRecord {
   timezone: string;
   meetingUrl: string | null;
   outcomeNote: string | null;
+  bookingKind: BookingKind | null;
+  bookingFormat: BookingFormat | null;
+  bookingNotes: string | null;
+  source: EventSource;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

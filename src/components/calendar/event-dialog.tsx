@@ -308,6 +308,19 @@ function EventDetail({
     }
   }
 
+  async function decide(status: "scheduled" | "canceled") {
+    setBusy(true);
+    try {
+      const res = await patchEventRequest(event.id, { status });
+      toast.success(t(status === "scheduled" ? "statusActions.approved" : "statusActions.rejected"));
+      onChanged(res.event);
+    } catch (e) {
+      toast.error(errorMessage(e, t("statusActions.updateError")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     setBusy(true);
     try {
@@ -340,6 +353,16 @@ function EventDetail({
             </dd>
           </div>
         ) : null}
+        {event.source === "landing" ? (
+          <>
+            {event.bookingFormat ? (
+              <div><dt className="text-xs text-(--muted-fg)">{t("booking.format")}</dt><dd data-testid="event-booking-format">{t(`booking.formats.${event.bookingFormat}`)}</dd></div>
+            ) : null}
+            {event.bookingNotes ? (
+              <div><dt className="text-xs text-(--muted-fg)">{t("booking.notes")}</dt><dd className="whitespace-pre-wrap" data-testid="event-booking-notes">{event.bookingNotes}</dd></div>
+            ) : null}
+          </>
+        ) : null}
         {event.outcomeNote ? (
           <div><dt className="text-xs text-(--muted-fg)">{t("detail.outcome")}</dt><dd className="whitespace-pre-wrap">{event.outcomeNote}</dd></div>
         ) : null}
@@ -348,7 +371,12 @@ function EventDetail({
       {canWrite ? (
         <section aria-label={t("statusActions.label")} className="space-y-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-(--muted-fg)">{t("statusActions.label")}</h3>
-          {markingDone ? (
+          {event.status === "pending" ? (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="success" disabled={busy} onClick={() => void decide("scheduled")}>{t("statusActions.approve")}</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void decide("canceled")}>{t("statusActions.reject")}</Button>
+            </div>
+          ) : markingDone ? (
             <div className="space-y-2">
               <Textarea label={t("statusActions.noteLabel")} id="event-outcome" value={note} maxLength={5000} onChange={(e) => setNote(e.target.value)} />
               <div className="flex gap-2">

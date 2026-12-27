@@ -4,8 +4,19 @@ import type { AppRole } from "@/lib/auth";
 export const EVENT_TYPES = ["call", "meeting", "other"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export const EVENT_STATUSES = ["scheduled", "done", "canceled", "no_show"] as const;
+export const EVENT_STATUSES = ["pending", "scheduled", "done", "canceled", "no_show"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+export const BOOKING_KINDS = ["call", "follow_up", "other"] as const;
+export type BookingKind = (typeof BOOKING_KINDS)[number];
+
+export const BOOKING_FORMATS = ["video", "audio", "other"] as const;
+export type BookingFormat = (typeof BOOKING_FORMATS)[number];
+
+export const EVENT_SOURCES = ["workspace", "landing"] as const;
+export type EventSource = (typeof EVENT_SOURCES)[number];
+
+export const BOOKING_NOTES_MAX = 250;
 
 export const EVENT_DEFAULT_TIMEZONE = "Europe/Madrid";
 

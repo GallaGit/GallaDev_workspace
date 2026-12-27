@@ -55,6 +55,7 @@
       "follow_up": "Seguimiento"
     },
     "status": {
+      "pending": "Pendiente de aprobar",
       "scheduled": "Programada",
       "done": "Hecha",
       "canceled": "Cancelada",
@@ -100,7 +101,17 @@
       "close": "Cerrar",
       "readOnly": "Solo lectura"
     },
+    "booking": {
+      "title": "Solicitud desde la web",
+      "format": "Formato",
+      "notes": "Notas de la solicitud",
+      "formats": { "video": "Videollamada", "audio": "Audio", "other": "Otro" }
+    },
     "statusActions": {
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "approved": "Cita aprobada",
+      "rejected": "Cita rechazada",
       "label": "Estado",
       "markDone": "Marcar como hecha",
       "noteLabel": "Nota de resultado (opcional)",
