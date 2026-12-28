@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getApiSession, requireApiSession } from "@/lib/api-auth";
+import { allowedMailboxesForUser } from "@/lib/email/mailbox-access";
 import { isVisitorRequest } from "@/lib/demo/visitor-request";
 
 export const dynamic = "force-dynamic";
@@ -31,5 +32,7 @@ export async function GET() {
     id: user.id,
     email: user.email,
     role: user.role,
+    companyMailbox: user.companyMailbox,
+    allowedMailboxes: allowedMailboxesForUser(user),
   });
 }

@@ -11,7 +11,9 @@ import { isAllowedRecipient } from "./mailboxes";
  * RESEND_INBOUND_WEBHOOK_SECRET (nunca en git).
  *
  * Solo guarda si to/cc/bcc incluye un buzón de COMPANY_MAILBOXES
- * (hola@ u ociel@). Sin catch-all.
+ * más los personales asignados en profiles.company_mailbox. Sin catch-all.
+ * `allowedMailboxes: "any"` omite el chequeo de destinatario (el llamador lo
+ * hace después con la lista de la base de datos).
  */
 
 export interface InboundEmailEvent {
@@ -63,6 +65,7 @@ export function verifyInboundWebhook(
     "svix-signature"?: string | null;
   },
   secret?: string,
+  allowedMailboxes?: readonly string[] | "any",
 ): VerifyResult | VerifyError {
   const webhookSecret = secret ?? (process.env.RESEND_INBOUND_WEBHOOK_SECRET ?? "").trim();
   if (!webhookSecret) {
@@ -113,7 +116,10 @@ export function verifyInboundWebhook(
     ...(data.bcc ?? []),
   ];
 
-  if (!isAllowedRecipient(allRecipients)) {
+  if (
+    allowedMailboxes !== "any" &&
+    !isAllowedRecipient(allRecipients, allowedMailboxes)
+  ) {
     return { ok: false, reason: "not-our-recipient" };
   }
 

@@ -13,6 +13,7 @@ export const AUDIT_ACTIONS = [
   "lead.updated",
   "lead.archived",
   "team.role_changed",
+  "team.mailbox_changed",
   "settings.changed",
   "auth.login",
   "auth.logout",

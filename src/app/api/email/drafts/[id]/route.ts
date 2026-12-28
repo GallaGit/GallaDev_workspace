@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { allowedMailboxesForUser } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { logRouteError, errorClassOf, requestIdFrom } from "@/lib/route-log";
 import { isUuid } from "@/lib/supabase/lead-lookup";
@@ -13,8 +14,9 @@ type Ctx = { params: Promise<{ id: string }> };
  * DELETE /api/email/drafts/[id] — eliminar borrador (Admin).
  */
 async function deleteDraft(request: Request, ctx: Ctx) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
   const { id } = await ctx.params;
   if (!isUuid(id)) {
@@ -30,6 +32,7 @@ async function deleteDraft(request: Request, ctx: Ctx) {
       .from("email_drafts")
       .delete()
       .eq("id", id)
+      .in("mailbox_address", allowed)
       .select("id")
       .maybeSingle();
 

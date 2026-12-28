@@ -678,6 +678,11 @@
       "none": "not configured"
     },
     "teamPanel": {
+      "mailboxLabel": "Personal mailbox",
+      "mailboxPlaceholder": "name@galladev.com",
+      "mailboxOf": "Personal mailbox for {member}",
+      "mailboxError": "Could not save the mailbox",
+      "mailboxHint": "Private to the account; hola@galladev.com is shared.",
       "description": "New accounts start without a role and cannot see leads. Assign Admin, Seller, or Viewer. Only you can see unassigned leads until you choose a Seller.",
       "loadError": "Could not load the team",
       "roleError": "Could not assign the role",
@@ -1194,6 +1199,7 @@
       "lead_updated": "edited the lead",
       "lead_archived": "archived the lead",
       "team_role_changed": "changed a role",
+      "team_mailbox_changed": "changed a mailbox",
       "settings_changed": "changed settings",
       "auth_login": "signed in",
       "auth_logout": "signed out",

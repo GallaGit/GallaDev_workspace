@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { canAccessMailbox } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/supabase/lead-lookup";
@@ -8,6 +9,7 @@ import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import {
   resolveAttachmentContext,
   resolveAttachmentDownload,
+  resolveAttachmentMailbox,
 } from "@/lib/email/attachment-download";
 import {
   attachmentsBucket,
@@ -77,7 +79,7 @@ function errorResponse(reason: keyof typeof ERRORS) {
  * firmada de Resend nunca llega al navegador.
  */
 async function getAttachmentFile(request: Request, ctx: Ctx) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
   const requestId = requestIdFrom(request);
   const { id } = await ctx.params;
@@ -95,6 +97,10 @@ async function getAttachmentFile(request: Request, ctx: Ctx) {
 
   try {
     const supabase = await createSupabaseServerClient();
+    const mailbox = await resolveAttachmentMailbox(supabase, id);
+    if (!canAccessMailbox(actor, mailbox)) {
+      return errorResponse("not-found");
+    }
 
     // Storage primero: se autoriza la fila con la sesión (RLS) antes de usar
     // el cliente admin, que es el único con acceso al bucket privado.

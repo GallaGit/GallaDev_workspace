@@ -7,7 +7,10 @@ import {
 } from "@/lib/email/attachment-download";
 import { GET } from "@/app/api/email/attachments/[id]/file/route";
 
-vi.mock("@/lib/api-auth", () => ({ requireCorreoAccess: vi.fn(async () => null) }));
+vi.mock("@/lib/api-auth", async () => {
+  const { correoAuthMock } = await import("@/lib/email/test-actor");
+  return correoAuthMock(vi.fn(async () => null));
+});
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(async () => ({})),
 }));
@@ -19,6 +22,7 @@ vi.mock("@/lib/email/attachment-download", async (orig) => ({
   ...(await orig<typeof import("@/lib/email/attachment-download")>()),
   resolveAttachmentDownload: vi.fn(),
   resolveAttachmentContext: vi.fn(async () => null),
+  resolveAttachmentMailbox: vi.fn(async () => "hola@galladev.com"),
 }));
 
 const storageDownload = vi.hoisted(() =>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { allowedMailboxesForUser } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { parseDraftBody } from "@/lib/email/email-payload";
 import { isUuid } from "@/lib/supabase/lead-lookup";
@@ -26,8 +27,9 @@ const RATE_MAX = 30;
  * viene en un update, no se toca lead_id.
  */
 async function listDrafts(request: Request) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
 
   try {
@@ -53,6 +55,7 @@ async function listDrafts(request: Request) {
         .select(DRAFT_COLUMNS)
         .eq("lead_id", leadId)
         .is("thread_id", null)
+        .in("mailbox_address", allowed)
         .order("updated_at", { ascending: false })
         .limit(1);
       if (leadErr) {
@@ -80,6 +83,7 @@ async function listDrafts(request: Request) {
         .from("email_drafts")
         .select(DRAFT_COLUMNS)
         .eq("thread_id", threadId)
+        .in("mailbox_address", allowed)
         .maybeSingle();
       if (oneErr) {
         logRouteError({
@@ -100,6 +104,7 @@ async function listDrafts(request: Request) {
       .from("email_drafts")
       .select(DRAFT_COLUMNS)
       .is("thread_id", null)
+      .in("mailbox_address", allowed)
       .order("updated_at", { ascending: false });
 
     if (error) {
@@ -128,8 +133,9 @@ async function listDrafts(request: Request) {
 }
 
 async function saveDraft(request: Request) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
 
   if (
@@ -166,7 +172,27 @@ async function saveDraft(request: Request) {
       );
     }
 
+    if (!allowed.includes(parsed.value.mailbox)) {
+      return NextResponse.json(
+        { ok: false, error: "Buzón no permitido" },
+        { status: 403 },
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
+    if (parsed.value.threadId) {
+      const { data: owner } = await supabase
+        .from("email_threads")
+        .select("mailbox_address")
+        .eq("id", parsed.value.threadId)
+        .maybeSingle();
+      if (!owner || !allowed.includes(String(owner.mailbox_address))) {
+        return NextResponse.json(
+          { ok: false, error: "Buzón no permitido" },
+          { status: 403 },
+        );
+      }
+    }
     const upsertByLead = Boolean(parsed.value.upsertByLead && parsed.value.leadId);
     const row: Record<string, unknown> = {
       to_address: parsed.value.to,
@@ -190,6 +216,7 @@ async function saveDraft(request: Request) {
         .from("email_drafts")
         .select("id")
         .eq("thread_id", parsed.value.threadId)
+        .in("mailbox_address", allowed)
         .maybeSingle();
       if (existing?.id) draftId = existing.id as string;
     }
@@ -199,6 +226,7 @@ async function saveDraft(request: Request) {
         .select("id")
         .eq("lead_id", parsed.value.leadId)
         .is("thread_id", null)
+        .in("mailbox_address", allowed)
         .order("updated_at", { ascending: false })
         .limit(1);
       if (existingRows?.[0]?.id) draftId = existingRows[0].id as string;
@@ -216,6 +244,7 @@ async function saveDraft(request: Request) {
         .from("email_drafts")
         .update(row)
         .eq("id", draftId)
+        .in("mailbox_address", allowed)
         .select(
           DRAFT_COLUMNS,
         )

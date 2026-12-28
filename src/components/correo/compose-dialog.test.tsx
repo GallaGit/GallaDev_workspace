@@ -11,6 +11,13 @@ const toast = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
 }));
+const sessionAccess = vi.hoisted(() => ({
+  allowedMailboxes: ["hola@galladev.com", "ociel@galladev.com"],
+  companyMailbox: "ociel@galladev.com",
+}));
+vi.mock("@/components/session-access", () => ({
+  useSessionAccess: () => sessionAccess,
+}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), toast) }));
 
 const SIGNATURES = {

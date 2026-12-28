@@ -10,6 +10,7 @@ interface Member {
   id: string;
   email: string | null;
   role: string | null;
+  companyMailbox?: string | null;
 }
 
 const ROLES: AppRole[] = ["Admin", "Seller", "Viewer"];
@@ -23,6 +24,7 @@ export function SettingsTeam() {
   const { isAdmin, ready } = useSessionAccess();
   const [members, setMembers] = useState<Member[]>([]);
   const [draft, setDraft] = useState<Record<string, AppRole | "">>({});
+  const [mailboxDraft, setMailboxDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -66,6 +68,40 @@ export function SettingsTeam() {
         current.map((item) => (item.id === member.id ? { ...item, role } : item)),
       );
       setDraft((current) => {
+        const next = { ...current };
+        delete next[member.id];
+        return next;
+      });
+    } catch {
+      setError(t("teamPanel.networkError"));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function saveMailbox(member: Member) {
+    const raw = mailboxDraft[member.id];
+    if (raw === undefined) return;
+    const companyMailbox = raw.trim().toLowerCase() || null;
+    setSavingId(member.id);
+    setError(null);
+    try {
+      const res = await fetch("/api/team", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: member.id, companyMailbox }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setError(data?.error || t("teamPanel.mailboxError"));
+        return;
+      }
+      setMembers((current) =>
+        current.map((item) =>
+          item.id === member.id ? { ...item, companyMailbox } : item,
+        ),
+      );
+      setMailboxDraft((current) => {
         const next = { ...current };
         delete next[member.id];
         return next;
@@ -137,6 +173,38 @@ export function SettingsTeam() {
                 >
                   {t("teamPanel.save")}
                 </Button>
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <label className="text-xs text-muted-fg" htmlFor={`mailbox-${member.id}`}>
+                    {t("teamPanel.mailboxLabel")}
+                  </label>
+                  <input
+                    id={`mailbox-${member.id}`}
+                    type="email"
+                    aria-label={t("teamPanel.mailboxOf", { member: member.email ?? member.id })}
+                    className="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-sm"
+                    placeholder={t("teamPanel.mailboxPlaceholder")}
+                    value={mailboxDraft[member.id] ?? member.companyMailbox ?? ""}
+                    onChange={(event) =>
+                      setMailboxDraft((prev) => ({
+                        ...prev,
+                        [member.id]: event.target.value,
+                      }))
+                    }
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      mailboxDraft[member.id] === undefined ||
+                      (mailboxDraft[member.id].trim().toLowerCase() || null) ===
+                        (member.companyMailbox ?? null) ||
+                      savingId === member.id
+                    }
+                    onClick={() => void saveMailbox(member)}
+                  >
+                    {t("teamPanel.save")}
+                  </Button>
+                </div>
               </li>
             );
           })

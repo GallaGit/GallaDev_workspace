@@ -61,6 +61,7 @@ export type StoreResult =
 export async function storeInboundEmail(
   admin: SupabaseClient,
   event: InboundEmailEvent,
+  allowedMailboxes?: readonly string[],
 ): Promise<StoreResult> {
   const { data } = event;
 
@@ -77,7 +78,7 @@ export async function storeInboundEmail(
   const fromAddress = extractEmailAddress(data.from);
   const fromName = extractName(data.from);
   const mailboxAddress =
-    resolveMailbox(data.to ?? [], data.cc ?? [], data.bcc ?? []) ??
+    resolveMailbox(data.to ?? [], data.cc ?? [], data.bcc ?? [], allowedMailboxes) ??
     defaultMailbox();
 
   // Una sola llamada a Receiving API: cuerpo + cabeceras de hilo + adjuntos.

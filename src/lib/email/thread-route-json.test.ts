@@ -4,9 +4,7 @@ const requireCorreoAccess = vi.hoisted(() =>
   vi.fn(async (): Promise<Response | null> => null),
 );
 
-vi.mock("@/lib/api-auth", () => ({
-  requireCorreoAccess,
-}));
+vi.mock("@/lib/api-auth", async () => (await import("@/lib/email/test-actor")).correoAuthMock(requireCorreoAccess));
 
 vi.mock("@/lib/email/sanitize-email-html", () => {
   throw new Error("ERR_REQUIRE_ESM");

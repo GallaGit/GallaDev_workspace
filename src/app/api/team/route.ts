@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getApiSession, requireAdmin } from "@/lib/api-auth";
+import { isValidPersonalCompanyMailbox } from "@/lib/email/mailboxes";
 import { isAppRole, type AppRole } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { clientIp, consumeRateLimit, readCappedJson } from "@/lib/rate-limit";
@@ -17,6 +18,8 @@ export interface TeamMember {
   email: string | null;
   /** null = cuenta autenticada pendiente de rol. */
   role: string | null;
+  /** Buzón personal `<local>@galladev.com` (opcional). */
+  companyMailbox: string | null;
 }
 
 const UUID_RE =
@@ -47,8 +50,8 @@ async function listAllAuthUsers(sb: ReturnType<typeof createSupabaseAdminClient>
  * profiles, que solo permite leer el propio perfil). Incluye cuentas
  * de Auth aún sin rol. Seller y Viewer reciben 403.
  *
- * PATCH /api/team — un Admin asigna Admin, Seller o Viewer.
- * Body: { id, role }. No puede quitarse el Admin a sí mismo.
+ * PATCH /api/team — un Admin asigna Admin, Seller o Viewer y/o el buzón personal.
+ * Body: { id, role?, companyMailbox? (null quita el buzón) }. No puede quitarse el Admin a sí mismo.
  * Cupo de 20 cambios/min por Admin e IP; body máximo 2 KB.
  */
 export async function GET() {
@@ -58,7 +61,7 @@ export async function GET() {
     const sb = createSupabaseAdminClient();
     const [{ data: profiles, error: profilesError }, authUsers] =
       await Promise.all([
-        sb.from("profiles").select("id, role"),
+        sb.from("profiles").select("id, role, company_mailbox"),
         listAllAuthUsers(sb),
       ]);
     const error = authUsers.error;
@@ -70,11 +73,14 @@ export async function GET() {
         { status: 500 },
       );
     }
-    const roleById = new Map(
-      ((profiles ?? []) as Array<{ id: string; role: string | null }>).map((p) => [
-        p.id,
-        p.role ?? null,
-      ]),
+    const profileRows = (profiles ?? []) as Array<{
+      id: string;
+      role: string | null;
+      company_mailbox?: string | null;
+    }>;
+    const roleById = new Map(profileRows.map((p) => [p.id, p.role ?? null]));
+    const mailboxById = new Map(
+      profileRows.map((p) => [p.id, p.company_mailbox ?? null]),
     );
     const seen = new Set<string>();
     const members: TeamMember[] = [];
@@ -84,11 +90,12 @@ export async function GET() {
         id: user.id,
         email: user.email ?? null,
         role: roleById.has(user.id) ? (roleById.get(user.id) ?? null) : null,
+        companyMailbox: mailboxById.get(user.id) ?? null,
       });
     }
     for (const [id, role] of roleById) {
       if (seen.has(id)) continue;
-      members.push({ id, email: null, role });
+      members.push({ id, email: null, role, companyMailbox: mailboxById.get(id) ?? null });
     }
     return NextResponse.json({ members });
   } catch (e) {
@@ -132,16 +139,41 @@ export async function PATCH(request: Request) {
   if (!raw || typeof raw !== "object") {
     return NextResponse.json({ error: "JSON no válido" }, { status: 400 });
   }
-  const body = raw as { id?: unknown; role?: unknown };
+  const body = raw as { id?: unknown; role?: unknown; companyMailbox?: unknown };
   const id = typeof body.id === "string" ? body.id.trim() : "";
-  const role = body.role;
-  if (!UUID_RE.test(id) || !isAppRole(role)) {
+  const hasRole = body.role !== undefined;
+  const hasMailbox = body.companyMailbox !== undefined;
+  const role = body.role as AppRole;
+  if (!UUID_RE.test(id) || (!hasRole && !hasMailbox)) {
+    return NextResponse.json(
+      { error: "Indica un usuario y un rol o un buzón" },
+      { status: 400 },
+    );
+  }
+  if (hasRole && !isAppRole(role)) {
     return NextResponse.json(
       { error: "Indica un usuario y un rol Admin, Seller o Viewer" },
       { status: 400 },
     );
   }
-  if (id === actor.id && role !== "Admin") {
+  let companyMailbox: string | null = null;
+  if (hasMailbox) {
+    const raw = body.companyMailbox;
+    if (raw === null || (typeof raw === "string" && raw.trim() === "")) {
+      companyMailbox = null;
+    } else if (typeof raw === "string" && isValidPersonalCompanyMailbox(raw.trim().toLowerCase())) {
+      companyMailbox = raw.trim().toLowerCase();
+    } else {
+      return NextResponse.json(
+        {
+          error:
+            "El buzón debe ser <nombre>@galladev.com (distinto de hola@galladev.com)",
+        },
+        { status: 400 },
+      );
+    }
+  }
+  if (hasRole && id === actor.id && role !== "Admin") {
     return NextResponse.json(
       { error: "No puedes quitarte el rol de Admin" },
       { status: 400 },
@@ -152,32 +184,71 @@ export async function PATCH(request: Request) {
     const sb = createSupabaseAdminClient();
     const { data: prev } = await sb
       .from("profiles")
-      .select("role")
+      .select("role, company_mailbox")
       .eq("id", id)
       .maybeSingle();
-    const { error } = await sb.from("profiles").upsert(
-      { id, role: role satisfies AppRole },
-      { onConflict: "id" },
-    );
+    if (hasMailbox && companyMailbox) {
+      const { data: taken } = await sb
+        .from("profiles")
+        .select("id")
+        .eq("company_mailbox", companyMailbox)
+        .neq("id", id)
+        .limit(1);
+      if (taken && taken.length > 0) {
+        return NextResponse.json(
+          { error: "Ese buzón ya está asignado a otra cuenta" },
+          { status: 409 },
+        );
+      }
+    }
+    const patch: Record<string, unknown> = { id };
+    if (hasRole) patch.role = role satisfies AppRole;
+    if (hasMailbox) patch.company_mailbox = companyMailbox;
+    const { error } = await sb
+      .from("profiles")
+      .upsert(patch, { onConflict: "id" });
     if (error) {
+      if (error.code === "23505") {
+        return NextResponse.json(
+          { error: "Ese buzón ya está asignado a otra cuenta" },
+          { status: 409 },
+        );
+      }
       return NextResponse.json(
-        { error: `No se pudo asignar el rol: ${error.message}` },
+        { error: `No se pudo guardar el cambio: ${error.message}` },
         { status: 500 },
       );
     }
+    const fields = [
+      ...(hasRole ? ["role"] : []),
+      ...(hasMailbox ? ["company_mailbox"] : []),
+    ];
     await logAudit({
       actor,
-      action: "team.role_changed",
+      action: hasRole ? "team.role_changed" : "team.mailbox_changed",
       entity: "profile",
       entityId: id,
       diff: buildAuditDiff(
-        ["role"],
-        ["role"],
-        { role: prev?.role ?? null },
-        { role },
+        fields,
+        fields,
+        {
+          ...(hasRole ? { role: prev?.role ?? null } : {}),
+          ...(hasMailbox ? { company_mailbox: prev?.company_mailbox ?? null } : {}),
+        },
+        {
+          ...(hasRole ? { role } : {}),
+          ...(hasMailbox ? { company_mailbox: companyMailbox } : {}),
+        },
       ),
     });
-    return NextResponse.json({ ok: true, member: { id, role } });
+    return NextResponse.json({
+      ok: true,
+      member: {
+        id,
+        ...(hasRole ? { role } : {}),
+        ...(hasMailbox ? { companyMailbox } : {}),
+      },
+    });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Error al asignar el rol";
     return NextResponse.json({ error: message }, { status: 500 });

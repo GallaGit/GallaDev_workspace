@@ -537,7 +537,9 @@ describe("GET /api/team", () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      members: [{ id: "admin-1", email: "admin@b.c", role: "Admin" }],
+      members: [
+        { id: "admin-1", email: "admin@b.c", role: "Admin", companyMailbox: null },
+      ],
     });
     expect(adminClient).toHaveBeenCalledOnce();
   });

@@ -27,8 +27,8 @@ vi.mock("@/lib/leads/enforce-lead-write", () => ({
   filterReadableLeads: vi.fn(async (leads: unknown[]) => leads),
 }));
 
-const seller = { id: "seller-1", email: "seller@x.test", role: "Seller" as const };
-const admin = { id: "admin-1", email: "admin@x.test", role: "Admin" as const };
+const seller = { id: "seller-1", email: "seller@x.test", role: "Seller" as const, companyMailbox: null };
+const admin = { id: "admin-1", email: "admin@x.test", role: "Admin" as const, companyMailbox: null };
 
 const store: Record<string, Record<string, unknown>> = {};
 const repo = {

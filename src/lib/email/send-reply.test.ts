@@ -311,7 +311,7 @@ describe("sendReply", () => {
         id: "t-1",
         subject: "Test Subject",
         from_address: "sender@example.com",
-        mailbox_address: "otro@galladev.com",
+        mailbox_address: "otro@gmail.com",
       },
     });
     const result = await sendReply(admin, { threadId: "t-1", bodyText: "Hi" });

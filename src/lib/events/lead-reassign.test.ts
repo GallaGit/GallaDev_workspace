@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 describe("cleanupEventAttendeesAfterReassign", () => {
-  const actor = { id: A, email: "a@x.test", role: "Admin" as const };
+  const actor = { id: A, email: "a@x.test", role: "Admin" as const, companyMailbox: null };
 
   it("quita al Seller anterior y conserva Admins", async () => {
     const { cleanupEventAttendeesAfterReassign } = await import("./lead-reassign");

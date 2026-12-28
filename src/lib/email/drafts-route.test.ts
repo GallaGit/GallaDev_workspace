@@ -6,7 +6,7 @@ const requireCorreoAccess = vi.hoisted(() =>
 const consumeRateLimit = vi.hoisted(() => vi.fn(async () => false));
 const createSupabaseServerClient = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api-auth", () => ({ requireCorreoAccess }));
+vi.mock("@/lib/api-auth", async () => (await import("@/lib/email/test-actor")).correoAuthMock(requireCorreoAccess));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient }));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rate-limit")>()),
@@ -31,7 +31,9 @@ function fakeClient() {
   const row = { id: DRAFT, cc_address: "a@example.com", bcc_address: "b@example.com" };
   const single = async () => ({ data: row, error: null });
   insert.mockReturnValue({ select: () => ({ single }) });
-  update.mockReturnValue({ eq: () => ({ select: () => ({ single }) }) });
+  update.mockReturnValue({
+    eq: () => ({ in: () => ({ select: () => ({ single }) }) }),
+  });
   createSupabaseServerClient.mockResolvedValue({ from: () => ({ insert, update }) });
   return { insert, update };
 }
@@ -104,6 +106,7 @@ function thenableClient(options: {
   api.select = vi.fn(self);
   api.eq = vi.fn(self);
   api.is = vi.fn(self);
+  api.in = vi.fn(self);
   api.order = vi.fn(self);
   api.limit = vi.fn(self);
   api.maybeSingle = vi.fn(async () => ({

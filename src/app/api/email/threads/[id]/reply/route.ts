@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { canAccessMailbox } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { parseReplyBody } from "@/lib/email/email-payload";
 import { readOutboundRequest } from "@/lib/email/outbound-request";
@@ -27,7 +28,7 @@ const RATE_MAX = 10;
  * o multipart/form-data con `payload` (ese JSON) y `files` (adjuntos).
  */
 async function postReply(request: Request, ctx: Ctx) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
   const requestId = requestIdFrom(request);
   const { id } = await ctx.params;
@@ -72,11 +73,14 @@ async function postReply(request: Request, ctx: Ctx) {
     const supabase = await createSupabaseServerClient();
     const { data: thread } = await supabase
       .from("email_threads")
-      .select("id, lead_id")
+      .select("id, lead_id, mailbox_address")
       .eq("id", id)
       .single();
 
-    if (!thread) {
+    if (
+      !thread ||
+      !canAccessMailbox(actor, (thread as { mailbox_address?: string | null }).mailbox_address)
+    ) {
       return NextResponse.json(
         { ok: false, error: "Hilo no encontrado o sin permiso" },
         { status: 404 },

@@ -19,7 +19,8 @@ import {
   type AccountFilter,
   type CorreoFolder,
 } from "@/lib/email/correo-routes";
-import { COMPANY_MAILBOXES, mailboxChipLabel } from "@/lib/email/mailboxes";
+import { SHARED_MAILBOX, mailboxChipLabel } from "@/lib/email/mailboxes";
+import { useSessionAccess } from "@/components/session-access";
 import {
   SPAM_RETENTION_DAYS,
   TRASH_RETENTION_DAYS,
@@ -53,6 +54,7 @@ export function CorreoSidebar() {
   const t = useTranslations("correo");
   const locale = useLocale();
   const ws = useCorreoWorkspace();
+  const { allowedMailboxes } = useSessionAccess();
   const {
     folder,
     account,
@@ -144,7 +146,7 @@ export function CorreoSidebar() {
 
   const accountOptions: { id: AccountFilter; label: string }[] = [
     { id: "all", label: t("all") },
-    ...COMPANY_MAILBOXES.map((m) => ({ id: m as AccountFilter, label: accountLabel(m) })),
+    ...(allowedMailboxes.length ? allowedMailboxes : [SHARED_MAILBOX]).map((m) => ({ id: m as AccountFilter, label: accountLabel(m) })),
   ];
 
   const allChecked = threads.length > 0 && ws.checkedList.length === threads.length;

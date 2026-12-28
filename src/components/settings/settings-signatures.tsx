@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useSessionAccess } from "@/components/session-access";
 import { fetchMailboxSignatures } from "@/components/correo/signatures-client";
-import { COMPANY_MAILBOXES, type CompanyMailbox } from "@/lib/email/mailboxes";
+import { SHARED_MAILBOX, type CompanyMailbox } from "@/lib/email/mailboxes";
 import { MAX_SIGNATURE_CHARS } from "@/lib/email/signature";
 
 /**
@@ -15,10 +15,11 @@ import { MAX_SIGNATURE_CHARS } from "@/lib/email/signature";
  */
 export function SettingsSignatures() {
   const t = useTranslations("settings");
-  const { isAdmin, ready } = useSessionAccess();
+  const { isAdmin, ready, allowedMailboxes } = useSessionAccess();
+  const mailboxOptions = allowedMailboxes.length ? allowedMailboxes : [SHARED_MAILBOX];
   const [signatures, setSignatures] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<Record<string, string>>({});
-  const [mailbox, setMailbox] = useState<CompanyMailbox>(COMPANY_MAILBOXES[0]);
+  const [mailbox, setMailbox] = useState<CompanyMailbox>(SHARED_MAILBOX);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -107,7 +108,7 @@ export function SettingsSignatures() {
           }}
           disabled={saving}
         >
-          {COMPANY_MAILBOXES.map((m) => (
+          {mailboxOptions.map((m) => (
             <option key={m} value={m}>
               {m}
             </option>

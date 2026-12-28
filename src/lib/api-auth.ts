@@ -91,6 +91,26 @@ export function requireCorreoAccess(): Promise<NextResponse | null> {
   return requireApiRole(["Admin", "Seller"]);
 }
 
+/**
+ * Como requireCorreoAccess pero devuelve también el actor para filtrar por
+ * buzón (`allowedMailboxesForUser`). Fail-closed.
+ */
+export async function requireCorreoActor(): Promise<
+  { actor: SessionUser; denied: null } | { actor: null; denied: NextResponse }
+> {
+  const resolved = await resolveApiSession();
+  if (resolved.status === "visitor") {
+    return { actor: null, denied: visitorDeniedResponse() };
+  }
+  if (resolved.status !== "ok") {
+    return { actor: null, denied: sessionDenied(resolved.status) };
+  }
+  if (resolved.user.role !== "Admin" && resolved.user.role !== "Seller") {
+    return { actor: null, denied: NextResponse.json(FORBIDDEN, { status: 403 }) };
+  }
+  return { actor: resolved.user, denied: null };
+}
+
 function sessionDenied(status: Exclude<SessionResolution["status"], "ok">) {
   if (status === "no_profile") {
     return NextResponse.json(NO_PROFILE, { status: 401 });
@@ -114,7 +134,13 @@ async function resolveApiSession(
     return { status: "visitor" };
   }
   if (isAuthDisabled()) {
-    return { status: "ok", user: { id: "local", email: null, role: "Admin" } };
+    return { status: "ok", user: {
+        id: "local",
+        email: null,
+        role: "Admin",
+        companyMailbox: "ociel@galladev.com",
+      },
+    };
   }
   const sb = client ?? (await createSupabaseServerClient());
   const {
@@ -123,12 +149,20 @@ async function resolveApiSession(
   if (!user) return { status: "unauthenticated" };
   const { data: profile } = await sb
     .from("profiles")
-    .select("role")
+    .select("role, company_mailbox")
     .eq("id", user.id)
     .maybeSingle();
   if (!profile || !isAppRole(profile.role)) return { status: "no_profile" };
   return {
     status: "ok",
-    user: { id: user.id, email: user.email ?? null, role: profile.role },
+    user: {
+      id: user.id,
+      email: user.email ?? null,
+      role: profile.role,
+      companyMailbox:
+        typeof profile.company_mailbox === "string"
+          ? profile.company_mailbox
+          : null,
+    },
   };
 }

@@ -11,12 +11,13 @@ const getApiSession = vi.hoisted(() =>
     id: "ed07cdd4-c542-4f9a-8b8e-bd73e358c6cd",
     email: "a@b.c",
     role: "Admin",
+    companyMailbox: "ociel@galladev.com",
   })),
 );
 const createSupabaseServerClient = vi.hoisted(() => vi.fn());
 const consumeRateLimit = vi.hoisted(() => vi.fn(async () => false));
 
-vi.mock("@/lib/api-auth", () => ({ requireAdmin, requireCorreoAccess, getApiSession }));
+vi.mock("@/lib/api-auth", async () => (await import("@/lib/email/test-actor")).correoAuthMock(requireCorreoAccess, { requireAdmin, getApiSession }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient }));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rate-limit")>()),
@@ -36,7 +37,9 @@ function putRequest(body: unknown): Request {
 function selectClient(result: { data?: unknown; error?: { code: string } | null }) {
   return {
     from: vi.fn(() => ({
-      select: vi.fn(async () => ({ data: result.data ?? [], error: result.error ?? null })),
+      select: vi.fn(() => ({
+        in: vi.fn(async () => ({ data: result.data ?? [], error: result.error ?? null })),
+      })),
     })),
   };
 }
@@ -131,7 +134,6 @@ describe("PUT /api/email/signatures", () => {
   });
 
   it.each([
-    ["buzón fuera de la lista", { mailbox: "otro@galladev.com", signature: "x" }],
     ["firma que no es texto", { mailbox: "hola@galladev.com", signature: 5 }],
     ["firma demasiado larga", { mailbox: "hola@galladev.com", signature: "x".repeat(2001) }],
     ["campo extra", { mailbox: "hola@galladev.com", signature: "x", html: "<b>" }],

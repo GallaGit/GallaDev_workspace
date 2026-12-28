@@ -11,6 +11,8 @@ export interface SessionUser {
   id: string;
   email: string | null;
   role: AppRole;
+  /** Buzón personal `<local>@galladev.com` (opcional). */
+  companyMailbox: string | null;
 }
 
 export function isAppRole(role: unknown): role is AppRole {

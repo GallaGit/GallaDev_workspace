@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
+import { loadInboundMailboxes } from "@/lib/email/inbound-mailboxes";
+import { isAllowedRecipient } from "@/lib/email/mailboxes";
 import { verifyInboundWebhook } from "@/lib/email/inbound-verify";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { withJsonErrors } from "@/lib/api-handler";
@@ -12,7 +14,7 @@ export const dynamic = "force-dynamic";
  * POST /api/email/inbound — Resend inbound webhook.
  *
  * Auth: firma Svix (no sesión de usuario).
- * Flujo: verificar firma → filtrar allowlist (hola@ u ociel@) → deduplicar →
+ * Flujo: verificar firma → filtrar allowlist (hola@ + buzones personales asignados) → deduplicar →
  *        guardar hilo/mensaje en Supabase con service_role.
  *
  * Rate-limit en memoria best-effort (misma estrategia que /api/ingest/lead).
@@ -59,7 +61,7 @@ async function postInbound(request: Request) {
     "svix-id": request.headers.get("svix-id"),
     "svix-timestamp": request.headers.get("svix-timestamp"),
     "svix-signature": request.headers.get("svix-signature"),
-  });
+  }, undefined, "any");
 
   if (!verification.ok) {
     const statusMap: Record<string, number> = {
@@ -90,7 +92,15 @@ async function postInbound(request: Request) {
   try {
     const { storeInboundEmail } = await import("@/lib/email/inbound-store");
     const admin = createSupabaseAdminClient();
-    const result = await storeInboundEmail(admin, verification.event);
+    const allowedMailboxes = await loadInboundMailboxes(admin);
+    const { to, cc, bcc } = verification.event.data;
+    if (!isAllowedRecipient([...(to ?? []), ...(cc ?? []), ...(bcc ?? [])], allowedMailboxes)) {
+      return NextResponse.json(
+        { ok: true, reason: "not-our-recipient" },
+        { status: 200 },
+      );
+    }
+    const result = await storeInboundEmail(admin, verification.event, allowedMailboxes);
 
     if (!result.stored && result.reason === "duplicate") {
       return NextResponse.json({ ok: true, duplicate: true }, { status: 200 });

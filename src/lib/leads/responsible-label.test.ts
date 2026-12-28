@@ -16,14 +16,14 @@ describe("resolveResponsibleLabel", () => {
     ).toEqual({ kind: "loading" });
   });
   it("Admin: usa el email cuando el miembro existe", () => {
-    const team = [{ id: UUID, email: "a@b.c", role: "Seller" }];
+    const team = [{ id: UUID, email: "a@b.c", role: "Seller", companyMailbox: null }];
     expect(resolveResponsibleLabel({ ...base, isAdmin: true, team })).toEqual({
       kind: "member",
       text: "a@b.c",
     });
   });
   it("Seller: otro usuario -> otra persona, sin email ni UUID", () => {
-    const team = [{ id: UUID, email: "a@b.c", role: "Seller" }];
+    const team = [{ id: UUID, email: "a@b.c", role: "Seller", companyMailbox: null }];
     const r = resolveResponsibleLabel({ ...base, isAdmin: false, team });
     expect(r).toEqual({ kind: "other" });
   });

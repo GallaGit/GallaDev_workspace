@@ -678,6 +678,11 @@
       "none": "sin configurar"
     },
     "teamPanel": {
+      "mailboxLabel": "Buzón personal",
+      "mailboxPlaceholder": "nombre@galladev.com",
+      "mailboxOf": "Buzón personal de {member}",
+      "mailboxError": "No se pudo guardar el buzón",
+      "mailboxHint": "Privado de la cuenta; hola@galladev.com es compartido.",
       "description": "Las cuentas nuevas entran sin rol y no ven leads. Asigna Admin, Seller o Viewer. Los leads sin responsable solo los ves tú hasta que elijas un Seller.",
       "loadError": "No se pudo cargar el equipo",
       "roleError": "No se pudo asignar el rol",
@@ -1194,6 +1199,7 @@
       "lead_updated": "editó el lead",
       "lead_archived": "archivó el lead",
       "team_role_changed": "cambió un rol",
+      "team_mailbox_changed": "cambió un buzón de correo",
       "settings_changed": "cambió los ajustes",
       "auth_login": "inició sesión",
       "auth_logout": "cerró sesión",

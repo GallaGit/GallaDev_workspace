@@ -10,7 +10,7 @@ const sendForward = vi.hoisted(() => vi.fn());
 const createSupabaseServerClient = vi.hoisted(() => vi.fn());
 const logEmailReplied = vi.hoisted(() => vi.fn(async () => undefined));
 
-vi.mock("@/lib/api-auth", () => ({ requireCorreoAccess }));
+vi.mock("@/lib/api-auth", async () => (await import("@/lib/email/test-actor")).correoAuthMock(requireCorreoAccess));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient }));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
@@ -70,7 +70,7 @@ beforeEach(() => {
   createSupabaseServerClient.mockResolvedValue({
     from: () => ({
       select: () => ({
-        eq: () => ({ single: async () => ({ data: { id: THREAD, lead_id: LEAD } }) }),
+        eq: () => ({ single: async () => ({ data: { id: THREAD, lead_id: LEAD, mailbox_address: "hola@galladev.com" } }) }),
       }),
       delete: () => ({ eq: async () => ({ error: null }) }),
     }),

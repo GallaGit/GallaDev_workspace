@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useSessionAccess } from "@/components/session-access";
 import { toast } from "sonner";
 import { ChevronDown, Send, Save, X } from "lucide-react";
 import {
@@ -15,9 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  COMPANY_MAILBOXES,
   defaultMailbox,
-  isCompanyMailbox,
   type CompanyMailbox,
 } from "@/lib/email/mailboxes";
 import {
@@ -56,19 +55,20 @@ export const COMPOSE_AUTOSAVE_DEBOUNCE_MS = 2000;
 type AutosaveStatus = "idle" | "saving" | "saved" | "error";
 
 function resolveMailbox(
+  allowed: readonly string[],
   defaultMailboxAddress?: CompanyMailbox | "all" | string,
   draft?: EmailDraft | null,
 ): CompanyMailbox {
-  if (draft && isCompanyMailbox(draft.mailbox_address)) {
+  if (draft && allowed.includes(draft.mailbox_address)) {
     return draft.mailbox_address;
   }
   if (
     typeof defaultMailboxAddress === "string" &&
-    isCompanyMailbox(defaultMailboxAddress)
+    allowed.includes(defaultMailboxAddress)
   ) {
     return defaultMailboxAddress;
   }
-  return defaultMailbox();
+  return allowed.includes(defaultMailbox()) ? defaultMailbox() : allowed[0];
 }
 
 export function ComposeDialog({
@@ -96,9 +96,13 @@ export function ComposeDialog({
   onMinimize?: () => void;
 }) {
   const t = useTranslations("correo");
+  const { allowedMailboxes } = useSessionAccess();
+  const mailboxOptions = allowedMailboxes.length
+    ? allowedMailboxes
+    : [defaultMailbox()];
   // Parent remounts with key per compose session — no sync effect.
   const [mailbox, setMailbox] = useState<CompanyMailbox>(() =>
-    resolveMailbox(defaultMailboxAddress, initialDraft),
+    resolveMailbox(mailboxOptions, defaultMailboxAddress, initialDraft),
   );
   const [to, setTo] = useState(() => initialDraft?.to_address ?? "");
   const [cc, setCc] = useState(() => initialDraft?.cc_address ?? "");
@@ -347,7 +351,7 @@ export function ComposeDialog({
           }
           disabled={busy}
         >
-          {COMPANY_MAILBOXES.map((m) => (
+          {mailboxOptions.map((m) => (
             <option key={m} value={m}>
               {m}
             </option>

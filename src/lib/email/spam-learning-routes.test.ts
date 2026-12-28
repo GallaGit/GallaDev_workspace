@@ -4,7 +4,7 @@ const requireCorreoAccess = vi.hoisted(() => vi.fn(async (): Promise<Response | 
 const createSupabaseServerClient = vi.hoisted(() => vi.fn());
 const applySpamLearning = vi.hoisted(() => vi.fn(async () => undefined));
 
-vi.mock("@/lib/api-auth", () => ({ requireCorreoAccess }));
+vi.mock("@/lib/api-auth", async () => (await import("@/lib/email/test-actor")).correoAuthMock(requireCorreoAccess));
 vi.mock("@/lib/audit/events", () => ({ logEmailThreadChange: vi.fn(async () => undefined) }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient }));
 vi.mock("@/lib/email/spam-learning-store", () => ({ applySpamLearning }));

@@ -211,7 +211,8 @@ export async function sendCompose(
     const { error: delErr } = await admin
       .from("email_drafts")
       .delete()
-      .eq("id", input.draftId);
+      .eq("id", input.draftId)
+      .eq("mailbox_address", input.mailbox);
     if (delErr) {
       console.warn("[send-compose] draft delete failed", delErr.message);
     }
