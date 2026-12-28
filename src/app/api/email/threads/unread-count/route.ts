@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { allowedMailboxesForUser } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { logRouteError, errorClassOf, requestIdFrom } from "@/lib/route-log";
-import { isCompanyMailbox } from "@/lib/email/mailboxes";
 import { THREAD_VIEWS, type ThreadView, type UnreadCounts } from "@/lib/email/thread-state";
 import {
   applyThreadViewFilter,
@@ -20,14 +20,22 @@ export const dynamic = "force-dynamic";
  * Respuesta: { ok, counts: { inbox, sent, archived, trash, spam: 0 } }
  */
 async function unreadCount(request: Request) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
 
   try {
     const supabase = await createSupabaseServerClient();
     const url = new URL(request.url);
-    const mailboxParam = (url.searchParams.get("mailbox") ?? "").trim().toLowerCase();
+    const rawMailbox = (url.searchParams.get("mailbox") ?? "").trim().toLowerCase();
+    const mailboxParam = rawMailbox === "all" ? "" : rawMailbox;
+    if (mailboxParam && !allowed.includes(mailboxParam)) {
+      return NextResponse.json(
+        { ok: false, error: "Buzón no permitido" },
+        { status: 403 },
+      );
+    }
 
     const countFor = async (view: ThreadView) => {
       let query = supabase
@@ -35,9 +43,7 @@ async function unreadCount(request: Request) {
         .select(threadCountSelect(view), { count: "exact", head: true })
         .eq("is_read", false);
       query = applyThreadViewFilter(query, view);
-      if (isCompanyMailbox(mailboxParam)) {
-        query = query.eq("mailbox_address", mailboxParam);
-      }
+      query = query.in("mailbox_address", mailboxParam ? [mailboxParam] : allowed);
       const { count, error } = await query;
       if (error) throw new Error(`Supabase:${error.code}`);
       return count ?? 0;

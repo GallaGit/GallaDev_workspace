@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { allowedMailboxesForUser } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { parseComposeBody } from "@/lib/email/email-payload";
 import { readOutboundRequest } from "@/lib/email/outbound-request";
@@ -19,8 +20,9 @@ const RATE_MAX = 10;
  * Auth: Admin.
  */
 async function postCompose(request: Request) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
 
   if (
@@ -48,6 +50,13 @@ async function postCompose(request: Request) {
       return NextResponse.json(
         { ok: false, error: parsed.error },
         { status: 400 },
+      );
+    }
+
+    if (!allowed.includes(parsed.value.mailbox)) {
+      return NextResponse.json(
+        { ok: false, error: "Buzón no permitido" },
+        { status: 403 },
       );
     }
 

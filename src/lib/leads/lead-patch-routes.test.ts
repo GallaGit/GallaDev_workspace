@@ -8,7 +8,7 @@ vi.mock("@/lib/api-auth", () => ({
   getApiSession: vi.fn(async () => ({
     id: "admin",
     email: "a@b.c",
-    role: "Admin",
+    role: "Admin", companyMailbox: null,
   })),
 }));
 
@@ -41,7 +41,7 @@ describe("PATCH /api/leads/:id", () => {
     vi.mocked(getApiSession).mockResolvedValue({
       id: "admin",
       email: "a@b.c",
-      role: "Admin",
+      role: "Admin", companyMailbox: null,
     });
     update.mockClear();
     vi.mocked(getSessionLeadRepository).mockResolvedValue({
@@ -109,7 +109,7 @@ describe("PATCH /api/leads/:id", () => {
     vi.mocked(getApiSession).mockResolvedValue({
       id: "seller-1",
       email: "s@b.c",
-      role: "Seller",
+      role: "Seller", companyMailbox: null,
     });
     vi.mocked(getSessionLeadRepository).mockResolvedValue({
       get: async () => ({ id: "lead-1", responsibleId: null }),
@@ -131,7 +131,7 @@ describe("PATCH /api/leads/:id", () => {
     vi.mocked(getApiSession).mockResolvedValue({
       id: "seller-1",
       email: "s@b.c",
-      role: "Seller",
+      role: "Seller", companyMailbox: null,
     });
     vi.mocked(getSessionLeadRepository).mockResolvedValue({
       get: async () => ({ id: "lead-1", responsibleId: "seller-1" }),
@@ -153,7 +153,7 @@ describe("PATCH /api/leads/:id", () => {
     vi.mocked(getApiSession).mockResolvedValue({
       id: "seller-1",
       email: "s@b.c",
-      role: "Seller",
+      role: "Seller", companyMailbox: null,
     });
     const { PATCH } = await import("@/app/api/leads/[id]/route");
     const res = await PATCH(
@@ -176,7 +176,7 @@ describe("PATCH /api/leads bulk", () => {
     vi.mocked(getApiSession).mockResolvedValue({
       id: "admin",
       email: "a@b.c",
-      role: "Admin",
+      role: "Admin", companyMailbox: null,
     });
     update.mockClear();
     vi.mocked(getSessionLeadRepository).mockResolvedValue({

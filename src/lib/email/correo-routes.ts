@@ -1,8 +1,4 @@
-import {
-  COMPANY_MAILBOXES,
-  isCompanyMailbox,
-  type CompanyMailbox,
-} from "./mailboxes";
+import { isCompanyMailbox, type CompanyMailbox } from "./mailboxes";
 import type { ThreadView } from "./thread-state";
 
 /**
@@ -80,14 +76,20 @@ export function folderThreadView(folder: CorreoFolder): MailListView | null {
 
 export type AccountFilter = "all" | CompanyMailbox;
 
-/** `?cuenta=hola` → buzón. Vacío, `todas` o un valor desconocido → todas. */
-export function parseAccountParam(raw: string | null | undefined): AccountFilter {
+/**
+ * `?cuenta=hola` → buzón. Vacío, `todas` o un valor desconocido → todas.
+ * Con `allowed` (buzones de la cuenta) solo se aceptan esos; sin él, cualquier
+ * buzón `@galladev.com` válido (las páginas de servidor no conocen al usuario).
+ */
+export function parseAccountParam(
+  raw: string | null | undefined,
+  allowed?: readonly string[],
+): AccountFilter {
   const value = (raw ?? "").trim().toLowerCase();
   if (!value || value === "todas") return "all";
-  const mailbox = COMPANY_MAILBOXES.find(
-    (m) => m.split("@")[0] === value || m === value,
-  );
-  return mailbox ?? "all";
+  const mailbox = value.includes("@") ? value : `${value}@galladev.com`;
+  const ok = allowed ? allowed.includes(mailbox) : isCompanyMailbox(mailbox);
+  return ok ? mailbox : "all";
 }
 
 /** Valor de `?cuenta=` para un buzón (local-part); null = omitir. */

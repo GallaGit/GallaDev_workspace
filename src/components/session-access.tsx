@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { SHARED_MAILBOX } from "@/lib/email/mailboxes";
 import { isAdminRole, isAppRole, isLeadWriter, type AppRole } from "@/lib/auth";
 
 export type SessionAccess = {
@@ -16,6 +17,10 @@ export type SessionAccess = {
   isVisitor: boolean;
   /** Autenticado sin rol de app. No puede leer leads. */
   pending: boolean;
+  /** Buzón personal `<local>@galladev.com` de la cuenta, si tiene. */
+  companyMailbox: string | null;
+  /** Buzones que /correo muestra y permite usar (compartido + personal). */
+  allowedMailboxes: string[];
 };
 
 const LOCKED: SessionAccess = {
@@ -27,6 +32,8 @@ const LOCKED: SessionAccess = {
   userId: null,
   isVisitor: false,
   pending: false,
+  companyMailbox: null,
+  allowedMailboxes: [],
 };
 
 const SessionAccessContext = createContext<SessionAccess>(LOCKED);
@@ -52,6 +59,7 @@ export function SessionAccessProvider({
           id?: unknown;
           role?: unknown;
           visitor?: unknown;
+          companyMailbox?: unknown;
           code?: unknown;
         } | null;
         if (!res.ok) {
@@ -62,6 +70,10 @@ export function SessionAccessProvider({
       .then((data) => {
         if (cancelled) return;
         const role = data && "role" in data ? data.role : undefined;
+        const companyMailbox =
+          data && "companyMailbox" in data && typeof data.companyMailbox === "string"
+            ? data.companyMailbox
+            : null;
         const value: SessionAccess =
           data && "pending" in data && data.pending === true
             ? {
@@ -73,6 +85,8 @@ export function SessionAccessProvider({
                 userId: null,
                 isVisitor: false,
                 pending: true,
+                companyMailbox: null,
+                allowedMailboxes: [],
               }
             : data && "visitor" in data && data.visitor === true
             ? {
@@ -84,6 +98,8 @@ export function SessionAccessProvider({
                 userId: null,
                 isVisitor: true,
                 pending: false,
+                companyMailbox: null,
+                allowedMailboxes: [],
               }
             : isAppRole(role)
               ? {
@@ -98,6 +114,10 @@ export function SessionAccessProvider({
                       : null,
                   isVisitor: false,
                   pending: false,
+                  companyMailbox,
+                  allowedMailboxes: isLeadWriter(role)
+                    ? [SHARED_MAILBOX, ...(companyMailbox ? [companyMailbox] : [])]
+                    : [],
                 }
               : { ...LOCKED, ready: true };
         setAccess({ path: pathname, value });

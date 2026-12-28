@@ -205,6 +205,33 @@ export async function resolveAttachmentContext(
   };
 }
 
+/** Buzón del hilo al que pertenece el adjunto; null si no se puede resolver. */
+export async function resolveAttachmentMailbox(
+  supabase: SupabaseClient,
+  attachmentId: string,
+): Promise<string | null> {
+  const { data: att } = await supabase
+    .from("email_attachments")
+    .select("message_id")
+    .eq("id", attachmentId)
+    .maybeSingle();
+  if (!att?.message_id) return null;
+  const { data: msg } = await supabase
+    .from("email_messages")
+    .select("thread_id")
+    .eq("id", att.message_id)
+    .maybeSingle();
+  if (!msg?.thread_id) return null;
+  const { data: thread } = await supabase
+    .from("email_threads")
+    .select("mailbox_address")
+    .eq("id", msg.thread_id)
+    .maybeSingle();
+  return typeof thread?.mailbox_address === "string"
+    ? thread.mailbox_address
+    : null;
+}
+
 const TRUSTED_RESEND_DOMAINS = ["resend.com", "resend.dev", "resend.app"];
 
 /** GDW-SEC-023: true si la URL es https, sin credenciales y de un host Resend. */

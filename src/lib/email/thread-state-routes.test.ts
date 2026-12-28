@@ -6,7 +6,7 @@ const requireCorreoAccess = vi.hoisted(() =>
 const createSupabaseServerClient = vi.hoisted(() => vi.fn());
 const logEmailThreadChange = vi.hoisted(() => vi.fn(async () => undefined));
 
-vi.mock("@/lib/api-auth", () => ({ requireCorreoAccess }));
+vi.mock("@/lib/api-auth", async () => (await import("@/lib/email/test-actor")).correoAuthMock(requireCorreoAccess));
 vi.mock("@/lib/audit/events", () => ({ logEmailThreadChange }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient }));
 vi.mock("@/lib/email/sanitize-email-html", () => ({
@@ -268,12 +268,13 @@ describe("GET /api/email/threads?view=", () => {
     ]);
     expect((await filtersFor("?view=trash&mailbox=ociel@galladev.com")).filters).toEqual([
       ["not", "trashed_at", "is", null],
-      ["eq", "mailbox_address", "ociel@galladev.com"],
     ]);
-    expect((await filtersFor("?mailbox=otro@example.com")).filters).toEqual([
-      ["is", "trashed_at", null],
-      ["is", "spam_at", null],
-      ["is", "archived_at", null],
+    const fake = fakeClient({ data: [], error: null });
+    createSupabaseServerClient.mockResolvedValue(fake.client);
+    const { GET } = await import("@/app/api/email/threads/route");
+    await GET(new Request("http://localhost/api/email/threads?view=trash&mailbox=ociel@galladev.com"));
+    expect(fake.calls.find((c) => c.method === "in" && c.args[0] === "mailbox_address")?.args[1]).toEqual([
+      "ociel@galladev.com",
     ]);
   });
 

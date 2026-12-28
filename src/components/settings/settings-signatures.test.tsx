@@ -14,6 +14,8 @@ vi.mock("@/components/session-access", () => ({
     userId: "u1",
     isVisitor: false,
     pending: false,
+    companyMailbox: "ociel@galladev.com",
+    allowedMailboxes: ["hola@galladev.com", "ociel@galladev.com"],
   }),
 }));
 

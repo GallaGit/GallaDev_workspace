@@ -65,7 +65,7 @@ describe("/correo/[carpeta]", () => {
     expect(await go("sent")).toBe("/correo/enviados");
     expect(await go("trash", { cuenta: "hola" })).toBe("/correo/papelera?cuenta=hola");
     expect(await go("junk")).toBe("/correo/spam");
-    expect(await go("recibidos-x", { cuenta: "root" })).toBe("/correo/recibidos");
+    expect(await go("recibidos-x", { cuenta: "evil@example.com" })).toBe("/correo/recibidos");
   });
 });
 

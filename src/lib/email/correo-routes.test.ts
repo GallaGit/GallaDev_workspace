@@ -69,7 +69,11 @@ describe("rutas de /correo", () => {
     expect(parseAccountParam("hola")).toBe("hola@galladev.com");
     expect(parseAccountParam("OCIEL")).toBe("ociel@galladev.com");
     expect(parseAccountParam("ociel@galladev.com")).toBe("ociel@galladev.com");
-    expect(parseAccountParam("root")).toBe("all");
+    expect(parseAccountParam("root")).toBe("root@galladev.com");
+    expect(parseAccountParam("root", ["hola@galladev.com"])).toBe("all");
+    expect(parseAccountParam("ociel", ["hola@galladev.com", "ociel@galladev.com"])).toBe(
+      "ociel@galladev.com",
+    );
     expect(parseAccountParam("evil@example.com")).toBe("all");
   });
 

@@ -15,6 +15,13 @@ import { notifyUnreadChanged } from "./use-unread-counts";
 import type { EmailThread } from "./types";
 import { applyThreadPatch, parseThreadView, threadStaysInView } from "@/lib/email/thread-state";
 
+const sessionAccess = vi.hoisted(() => ({
+  allowedMailboxes: ["hola@galladev.com", "ociel@galladev.com"],
+  companyMailbox: "ociel@galladev.com",
+}));
+vi.mock("@/components/session-access", () => ({
+  useSessionAccess: () => sessionAccess,
+}));
 vi.mock("next/navigation", async () =>
   (await import("@/test/correo-route")).navigationMock,
 );

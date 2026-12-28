@@ -31,7 +31,7 @@ describe("parseComposeBody", () => {
   });
 
   it("rechaza buzón ajeno, UUID mal formado y cuerpo enorme", () => {
-    expect(parseComposeBody({ mailbox: "otro@galladev.com", to: "a@b.com", text: "x" }).ok).toBe(
+    expect(parseComposeBody({ mailbox: "otro@gmail.com", to: "a@b.com", text: "x" }).ok).toBe(
       false,
     );
     expect(
@@ -83,7 +83,7 @@ describe("parseDraftBody", () => {
   });
 
   it("rechaza un buzón fuera de la lista y un id que no es UUID", () => {
-    expect(parseDraftBody({ mailbox: "otro@galladev.com", bodyText: "x" })).toMatchObject({
+    expect(parseDraftBody({ mailbox: "otro@gmail.com", bodyText: "x" })).toMatchObject({
       ok: false,
       error: "Buzón de origen no válido",
     });

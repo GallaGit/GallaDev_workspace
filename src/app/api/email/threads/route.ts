@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { allowedMailboxesForUser } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { logEmailThreadChange } from "@/lib/audit/events";
@@ -13,7 +14,6 @@ import {
   stripMessageEmbed,
   threadListSelect,
 } from "@/lib/email/thread-view-query";
-import { isCompanyMailbox } from "@/lib/email/mailboxes";
 import { isUuid } from "@/lib/supabase/lead-lookup";
 import {
   MAX_SEARCH_THREADS,
@@ -41,8 +41,9 @@ export const dynamic = "force-dynamic";
  *     salvo Papelera (ficha del lead); ignora `view`
  */
 async function listThreads(request: Request) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
 
   try {
@@ -51,7 +52,14 @@ async function listThreads(request: Request) {
     const limit = Math.min(Number(url.searchParams.get("limit")) || 50, 100);
     const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
     const unreadOnly = url.searchParams.get("unread") === "true";
-    const mailboxParam = (url.searchParams.get("mailbox") ?? "").trim().toLowerCase();
+    const rawMailbox = (url.searchParams.get("mailbox") ?? "").trim().toLowerCase();
+    const mailboxParam = rawMailbox === "all" ? "" : rawMailbox;
+    if (mailboxParam && !allowed.includes(mailboxParam)) {
+      return NextResponse.json(
+        { ok: false, error: "Buzón no permitido" },
+        { status: 403 },
+      );
+    }
     const leadIdParam = url.searchParams.get("lead_id");
     if (leadIdParam !== null && !isUuid(leadIdParam)) {
       return NextResponse.json({ ok: false, error: "Lead no válido" }, { status: 400 });
@@ -128,9 +136,7 @@ async function listThreads(request: Request) {
       query = query.eq("is_read", false);
     }
 
-    if (isCompanyMailbox(mailboxParam)) {
-      query = query.eq("mailbox_address", mailboxParam);
-    }
+    query = query.in("mailbox_address", mailboxParam ? [mailboxParam] : allowed);
 
     const { data, error } = await query;
 
@@ -178,8 +184,9 @@ async function listThreads(request: Request) {
  * Responde con los ids realmente actualizados (los que RLS deja ver).
  */
 async function bulkPatchThreads(request: Request) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
 
   try {
@@ -200,6 +207,7 @@ async function bulkPatchThreads(request: Request) {
       .from("email_threads")
       .update(threadDbPatch(parsed.value.patch))
       .in("id", parsed.value.ids)
+      .in("mailbox_address", allowed)
       .select("id, from_address");
 
     if (error) {

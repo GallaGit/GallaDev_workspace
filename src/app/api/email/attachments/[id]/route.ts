@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { canAccessMailbox } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/supabase/lead-lookup";
@@ -8,6 +9,7 @@ import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import {
   isPreviewableContentType,
   resolveAttachmentDownload,
+  resolveAttachmentMailbox,
 } from "@/lib/email/attachment-download";
 import { classifyAttachment } from "@/lib/email/attachment-safety";
 
@@ -34,7 +36,7 @@ const BLOCKED_BODY = {
  * El fichero se sirve vía proxy en /api/email/attachments/[id]/file.
  */
 async function getAttachment(request: Request, ctx: Ctx) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
   const requestId = requestIdFrom(request);
   const { id } = await ctx.params;
@@ -60,6 +62,13 @@ async function getAttachment(request: Request, ctx: Ctx) {
 
   try {
     const supabase = await createSupabaseServerClient();
+    const mailbox = await resolveAttachmentMailbox(supabase, id);
+    if (!canAccessMailbox(actor, mailbox)) {
+      return NextResponse.json(
+        { ok: false, error: "Adjunto no encontrado", reason: "not-found" },
+        { status: 404 },
+      );
+    }
     const result = await resolveAttachmentDownload(supabase, id);
 
     if (!result.ok) {

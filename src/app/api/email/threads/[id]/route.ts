@@ -1,6 +1,7 @@
 import { applySpamLearning } from "@/lib/email/spam-learning-store";
 import { NextResponse } from "next/server";
-import { requireCorreoAccess } from "@/lib/api-auth";
+import { requireCorreoActor } from "@/lib/api-auth";
+import { allowedMailboxesForUser, canAccessMailbox } from "@/lib/email/mailbox-access";
 import { withJsonErrors } from "@/lib/api-handler";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { logEmailThreadChange } from "@/lib/audit/events";
@@ -19,7 +20,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * Auth: requireCorreoAccess y RLS.
  */
 async function getThread(request: Request, ctx: Ctx) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
   const requestId = requestIdFrom(request);
   const { id } = await ctx.params;
@@ -42,6 +43,9 @@ async function getThread(request: Request, ctx: Ctx) {
       .single();
 
     if (threadErr || !thread) {
+      return NextResponse.json({ ok: false, error: "Hilo no encontrado" }, { status: 404 });
+    }
+    if (!canAccessMailbox(actor, (thread as { mailbox_address?: string | null }).mailbox_address)) {
       return NextResponse.json({ ok: false, error: "Hilo no encontrado" }, { status: 404 });
     }
 
@@ -96,8 +100,9 @@ async function getThread(request: Request, ctx: Ctx) {
  *         archived?: boolean, trashed?: boolean }
  */
 async function patchThread(request: Request, ctx: Ctx) {
-  const denied = await requireCorreoAccess();
+  const { actor, denied } = await requireCorreoActor();
   if (denied) return denied;
+  const allowed = allowedMailboxesForUser(actor);
   const requestId = requestIdFrom(request);
   const { id } = await ctx.params;
   if (!isUuid(id)) {
@@ -124,6 +129,7 @@ async function patchThread(request: Request, ctx: Ctx) {
       .from("email_threads")
       .update(patch)
       .eq("id", id)
+      .in("mailbox_address", allowed)
       .select("*")
       .single();
 

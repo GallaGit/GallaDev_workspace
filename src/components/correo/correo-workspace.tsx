@@ -12,6 +12,8 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useSessionAccess } from "@/components/session-access";
+import { SHARED_MAILBOX } from "@/lib/email/mailboxes";
 import type { EmailDraft } from "@/components/correo/compose-dialog";
 import type { EmailThread } from "@/components/correo/types";
 import {
@@ -162,7 +164,11 @@ export function CorreoWorkspaceProvider({
   const searchParams = useSearchParams();
 
   const { folder, threadId: selectedId } = parseCorreoPath(pathname);
-  const account = parseAccountParam(searchParams.get("cuenta"));
+  const { allowedMailboxes } = useSessionAccess();
+  const account = parseAccountParam(
+    searchParams.get("cuenta"),
+    allowedMailboxes.length ? allowedMailboxes : [SHARED_MAILBOX],
+  );
   const view = folderThreadView(folder);
   const isDrafts = folder === "drafts";
 

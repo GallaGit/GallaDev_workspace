@@ -13,6 +13,7 @@ const KNOWN_ACTIONS = new Set([
   "lead.updated",
   "lead.archived",
   "team.role_changed",
+  "team.mailbox_changed",
   "settings.changed",
   "auth.login",
   "auth.logout",

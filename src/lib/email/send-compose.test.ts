@@ -186,7 +186,8 @@ describe("sendCompose", () => {
   });
 
   it("deletes draft only after successful send", async () => {
-    const deleteEq = vi.fn().mockResolvedValue({ error: null });
+    const deleteEq = vi.fn();
+    deleteEq.mockReturnValueOnce({ eq: vi.fn().mockResolvedValue({ error: null }) });
     const deleteDraft = vi.fn().mockReturnValue({ eq: deleteEq });
     const admin = mockAdmin({ deleteDraft });
 

@@ -19,7 +19,7 @@ vi.mock("@/lib/events/lead-reassign", () => ({
   cleanupEventAttendeesAfterReassign: vi.fn(async () => undefined),
 }));
 
-const admin = { id: "admin-1", email: "a@x.test", role: "Admin" as const };
+const admin = { id: "admin-1", email: "a@x.test", role: "Admin" as const, companyMailbox: null };
 const S2 = "22222222-2222-4222-8222-222222222222";
 
 const patch = (body: unknown) =>
