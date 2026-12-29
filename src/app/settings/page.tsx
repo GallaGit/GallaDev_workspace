@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Topbar } from "@/components/layout/topbar";
 import { SettingsIntegrations } from "@/components/settings/settings-integrations";
+import { SettingsMeetingRoom } from "@/components/settings/settings-meeting-room";
 import { SettingsSignatures } from "@/components/settings/settings-signatures";
 import { SettingsBlockedSenders } from "@/components/settings/settings-blocked-senders";
 import { SettingsFilterRules } from "@/components/settings/settings-filter-rules";
@@ -20,6 +21,7 @@ export default function SettingsPage() {
           <h2 className="text-sm font-semibold">{t("integrations")}</h2>
           <SettingsTeam />
           <SettingsIntegrations />
+          <SettingsMeetingRoom />
           <SettingsSignatures />
           <SettingsBlockedSenders />
           <SettingsFilterRules />

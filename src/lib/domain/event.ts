@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AppRole } from "@/lib/auth";
+import { parseHttpsMeetingUrl } from "@/lib/email/booking-confirmation-email";
 
 export const EVENT_TYPES = ["call", "meeting", "other"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -91,13 +92,7 @@ export function canBeAttendee(
 const httpsUrl = z
   .string()
   .max(2000)
-  .refine((v) => {
-    try {
-      return new URL(v).protocol === "https:";
-    } catch {
-      return false;
-    }
-  }, "meetingUrl debe ser https");
+  .refine((v) => parseHttpsMeetingUrl(v) !== null, "meetingUrl debe ser https");
 
 const isoDateTime = z.iso.datetime({ offset: true });
 

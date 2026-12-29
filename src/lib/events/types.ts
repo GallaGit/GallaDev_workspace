@@ -63,7 +63,12 @@ export interface EventStore {
     leadId?: string;
   }): Promise<EventRecord[]>;
   insertEvent(row: EventInsert): Promise<EventRecord>;
-  updateEvent(id: string, patch: EventPatch): Promise<EventRecord | null>;
+  /** Con `expectedStatus` el UPDATE es condicional (null si ya no coincide). */
+  updateEvent(
+    id: string,
+    patch: EventPatch,
+    guard?: { expectedStatus: EventRecord["status"] },
+  ): Promise<EventRecord | null>;
   deleteEvent(id: string): Promise<boolean>;
   addAttendees(eventId: string, userIds: readonly string[]): Promise<void>;
   removeAttendees(eventId: string, userIds: readonly string[]): Promise<void>;
@@ -76,4 +81,17 @@ export interface EventStore {
   getUserLabels(ids: readonly string[]): Promise<Record<string, string>>;
   listEventsByLeadPrivileged(leadId: string): Promise<EventRecord[]>;
   removeAttendeesPrivileged(eventId: string, userIds: readonly string[]): Promise<void>;
+}
+
+export type ConfirmationSkipReason = "no_email" | "demo" | "not_allowed";
+
+/** Resultado del correo de confirmación al aprobar una cita web. */
+export type ConfirmationOutcome =
+  | { status: "sent" }
+  | { status: "skipped"; reason: ConfirmationSkipReason }
+  | { status: "failed"; reason: string };
+
+export interface ApprovalConfirmationInput {
+  event: EventRecord;
+  actor: { id: string; role: string };
 }

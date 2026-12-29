@@ -376,3 +376,85 @@ describe("citas pending (landing)", () => {
     expect(await updateEvent(deps, s1, id, { status: "scheduled" })).toMatchObject({ status: 404 });
   });
 });
+
+describe("updateEvent: aprobar cita pendiente", () => {
+  const E_PENDING = "eeeeeeee-0000-4000-8000-0000000000aa";
+  let confirmApproval: ReturnType<typeof vi.fn<NonNullable<EventDeps["confirmApproval"]>>>;
+
+  beforeEach(() => {
+    store.seedEvent({ id: E_PENDING, createdBy: A, leadId: L1, status: "pending", source: "landing" });
+    confirmApproval = vi.fn<NonNullable<EventDeps["confirmApproval"]>>(async () => ({ status: "sent" }));
+    deps = { ...deps, confirmApproval };
+  });
+
+  it("guarda el enlace y envía una sola confirmación", async () => {
+    const r = await updateEvent(deps, admin, E_PENDING, {
+      status: "scheduled",
+      meetingUrl: "https://whereby.com/sala",
+    });
+    expect(r.ok && r.data.event.meetingUrl).toBe("https://whereby.com/sala");
+    expect(r.ok && r.data.confirmation).toEqual({ status: "sent" });
+    expect(confirmApproval).toHaveBeenCalledTimes(1);
+    expect(confirmApproval.mock.calls[0][0].event.meetingUrl).toBe("https://whereby.com/sala");
+  });
+
+  it("sin enlace (llamada telefónica) también aprueba y envía", async () => {
+    const r = await updateEvent(deps, admin, E_PENDING, { status: "scheduled", meetingUrl: null });
+    expect(r.ok && r.data.event.meetingUrl).toBeNull();
+    expect(confirmApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechaza enlaces no https y no aprueba ni envía", async () => {
+    for (const meetingUrl of ["http://x.com", "javascript:alert(1)"]) {
+      const r = await updateEvent(deps, admin, E_PENDING, { status: "scheduled", meetingUrl });
+      expect(r.ok).toBe(false);
+    }
+    expect(store.events.get(E_PENDING)?.status).toBe("pending");
+    expect(confirmApproval).not.toHaveBeenCalled();
+  });
+
+  it("una segunda aprobación ya no es transición: no reenvía", async () => {
+    await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    const again = await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    expect(again).toMatchObject({ ok: true, data: { confirmation: null } });
+    expect(confirmApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("carrera: si el estado cambió entre lectura y escritura, 409 sin envío", async () => {
+    const real = store.updateEvent.bind(store);
+    store.updateEvent = async (id, patch, guard) => {
+      store.events.get(id)!.status = "scheduled";
+      return real(id, patch, guard);
+    };
+    const r = await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    expect(r).toMatchObject({ ok: false, status: 409, code: "already_decided" });
+    expect(confirmApproval).not.toHaveBeenCalled();
+  });
+
+  it("otras transiciones y rechazar no envían", async () => {
+    await updateEvent(deps, admin, E_PENDING, { status: "canceled" });
+    await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    store.events.get(E_PENDING)!.status = "done";
+    await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    expect(confirmApproval).not.toHaveBeenCalled();
+  });
+
+  it("si el envío falla o lanza, la aprobación se mantiene", async () => {
+    confirmApproval.mockResolvedValueOnce({ status: "failed", reason: "send-failed" });
+    const r = await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    expect(r).toMatchObject({ ok: true, data: { confirmation: { status: "failed" } } });
+    expect(store.events.get(E_PENDING)?.status).toBe("scheduled");
+
+    store.events.get(E_PENDING)!.status = "pending";
+    confirmApproval.mockRejectedValueOnce(new Error("boom"));
+    const r2 = await updateEvent(deps, admin, E_PENDING, { status: "scheduled" });
+    expect(r2).toMatchObject({ ok: true, data: { confirmation: { status: "failed" } } });
+    expect(store.events.get(E_PENDING)?.status).toBe("scheduled");
+  });
+
+  it("Seller ajeno no aprueba; Viewer tampoco", async () => {
+    expect((await updateEvent(deps, s2, E_PENDING, { status: "scheduled" })).ok).toBe(false);
+    expect((await updateEvent(deps, viewer, E_PENDING, { status: "scheduled" })).ok).toBe(false);
+    expect(confirmApproval).not.toHaveBeenCalled();
+  });
+});

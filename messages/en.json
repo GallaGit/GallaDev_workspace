@@ -91,6 +91,7 @@
       "lead": "Lead",
       "internalMeeting": "Internal meeting",
       "link": "Open link",
+      "videoLink": "Video call",
       "outcome": "Outcome",
       "loadError": "Could not load the appointment",
       "edit": "Edit",
@@ -106,6 +107,25 @@
       "format": "Format",
       "notes": "Request notes",
       "formats": { "video": "Video call", "audio": "Audio", "other": "Other" }
+    },
+    "approveDialog": {
+      "title": "Approve booking",
+      "description": "Confirming sends a confirmation email to the client from hola@galladev.com with the date, time and a calendar file.",
+      "link": "Video-call link",
+      "linkHint": "Optional: leave empty for a phone call. Must be https.",
+      "emailNotice": "The client will receive an email (with the link if you provide one).",
+      "confirm": "Approve and send email",
+      "confirming": "Approving…",
+      "cancel": "Cancel",
+      "invalidUrl": "The link must be a valid https URL"
+    },
+    "confirmation": {
+      "sent": "Booking approved and email sent to the client",
+      "no_email": "Booking approved, but the lead has no email: the client has NOT received a confirmation",
+      "demo": "Booking approved. No real email is sent in demo mode",
+      "not_allowed": "Booking approved, but you are not allowed to send the email",
+      "failed": "Booking approved, but the email to the client could NOT be sent. Please let them know manually",
+      "alreadyDecided": "This booking is no longer pending"
     },
     "statusActions": {
       "approve": "Approve",
@@ -702,6 +722,19 @@
       "confirm": "Are you sure? This will sign out every device, including this one.",
       "confirmGlobal": "Confirm global sign-out",
       "cancel": "Cancel"
+    },
+    "meetingRoomPanel": {
+      "title": "Default video-call room",
+      "description": "Optional. Suggested when you approve a website booking and editable per booking. Any provider works (Whereby, Meet, Zoom…). It only affects your own profile.",
+      "label": "Your room link (https)",
+      "placeholder": "https://",
+      "save": "Save room",
+      "saving": "Saving…",
+      "saved": "Room saved",
+      "cleared": "Room removed",
+      "loadError": "Could not load your room",
+      "saveError": "Could not save the room",
+      "invalid": "Enter a valid https URL"
     },
     "signaturesPanel": {
       "title": "Email signatures",

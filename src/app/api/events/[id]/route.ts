@@ -38,6 +38,7 @@ export const PATCH = withJsonErrors("events.update", async (request: Request, ct
           data: {
             event: result.data.event,
             activityRecorded: result.data.activityRecorded,
+            confirmation: result.data.confirmation,
           },
         }
       : result,

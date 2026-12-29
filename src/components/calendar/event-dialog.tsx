@@ -17,11 +17,13 @@ import { useSessionAccess } from "@/components/session-access";
 import { useUiStore } from "@/store/ui-store";
 import { EVENT_TYPES, type EventStatus, type EventType } from "@/lib/domain/event";
 import { madridParts, madridToIso } from "@/lib/events/calendar-dates";
+import { parseHttpsMeetingUrl } from "@/lib/email/booking-confirmation-email";
 import { canEditEventInUi } from "@/lib/events/ui-access";
 import {
   createEventRequest,
   deleteEventRequest,
   fetchAssignable,
+  fetchDefaultMeetingUrl,
   fetchEvent,
   patchEventRequest,
   putAttendees,
@@ -278,6 +280,7 @@ function EventDetail({
   const [markingDone, setMarkingDone] = useState(false);
   const [note, setNote] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [approving, setApproving] = useState(false);
 
   const start = madridParts(event.startsAt);
   const end = madridParts(event.endsAt);
@@ -308,11 +311,11 @@ function EventDetail({
     }
   }
 
-  async function decide(status: "scheduled" | "canceled") {
+  async function reject() {
     setBusy(true);
     try {
-      const res = await patchEventRequest(event.id, { status });
-      toast.success(t(status === "scheduled" ? "statusActions.approved" : "statusActions.rejected"));
+      const res = await patchEventRequest(event.id, { status: "canceled" });
+      toast.success(t("statusActions.rejected"));
       onChanged(res.event);
     } catch (e) {
       toast.error(errorMessage(e, t("statusActions.updateError")));
@@ -348,6 +351,7 @@ function EventDetail({
         <div><dt className="text-xs text-(--muted-fg)">{t("detail.lead")}</dt><dd>{leadName}</dd></div>
         {event.meetingUrl ? (
           <div>
+            <dt className="text-xs text-(--muted-fg)">{t("detail.videoLink")}</dt>
             <dd>
               <a href={event.meetingUrl} target="_blank" rel="noopener noreferrer" className="text-rojo hover:underline">{t("detail.link")}</a>
             </dd>
@@ -373,8 +377,8 @@ function EventDetail({
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-(--muted-fg)">{t("statusActions.label")}</h3>
           {event.status === "pending" ? (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="success" disabled={busy} onClick={() => void decide("scheduled")}>{t("statusActions.approve")}</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void decide("canceled")}>{t("statusActions.reject")}</Button>
+              <Button size="sm" variant="success" disabled={busy} onClick={() => setApproving(true)}>{t("statusActions.approve")}</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void reject()}>{t("statusActions.reject")}</Button>
             </div>
           ) : markingDone ? (
             <div className="space-y-2">
@@ -397,6 +401,17 @@ function EventDetail({
 
       <AttendeesSection event={event} canWrite={canWrite} onChanged={onChanged} />
 
+      {approving ? (
+        <ApproveDialog
+          event={event}
+          onClose={() => setApproving(false)}
+          onApproved={(next) => {
+            setApproving(false);
+            onChanged(next);
+          }}
+        />
+      ) : null}
+
       <DialogFooter>
         {canWrite ? (
           <>
@@ -411,6 +426,91 @@ function EventDetail({
         <Button variant="secondary" onClick={onClose}>{t("detail.close")}</Button>
       </DialogFooter>
     </div>
+  );
+}
+
+function ApproveDialog({
+  event,
+  onClose,
+  onApproved,
+}: {
+  event: EventRecord;
+  onClose: () => void;
+  onApproved: (event: EventRecord) => void;
+}) {
+  const t = useTranslations("calendar");
+  const [url, setUrl] = useState(event.meetingUrl ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (event.meetingUrl) return;
+    let cancelled = false;
+    fetchDefaultMeetingUrl()
+      .then((def) => {
+        if (!cancelled && def) setUrl((cur) => (cur === "" ? def : cur));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [event.meetingUrl]);
+
+  async function confirm() {
+    const trimmed = url.trim();
+    if (trimmed && !parseHttpsMeetingUrl(trimmed)) {
+      setError(t("approveDialog.invalidUrl"));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await patchEventRequest(event.id, {
+        status: "scheduled",
+        meetingUrl: trimmed || null,
+      });
+      const outcome = res.confirmation;
+      if (!outcome || outcome.status === "sent") {
+        toast.success(t("confirmation.sent"));
+      } else {
+        const key = outcome.status === "skipped" ? outcome.reason : "failed";
+        (key === "demo" ? toast.success : toast.error)(t(`confirmation.${key}`));
+      }
+      onApproved(res.event);
+    } catch (e) {
+      const msg = errorMessage(e, t("statusActions.updateError"));
+      setError(msg);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (!open && !saving ? onClose() : undefined)}>
+      <DialogContent size="md" data-testid="approve-dialog">
+        <DialogHeader>
+          <DialogTitle>{t("approveDialog.title")}</DialogTitle>
+          <DialogDescription>{t("approveDialog.description")}</DialogDescription>
+        </DialogHeader>
+        <Input
+          label={t("approveDialog.link")}
+          id="approve-meeting-url"
+          type="url"
+          value={url}
+          placeholder="https://"
+          maxLength={2000}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <p className="text-xs text-(--muted-fg)">{t("approveDialog.linkHint")}</p>
+        <p className="text-sm font-medium" data-testid="approve-email-notice">{t("approveDialog.emailNotice")}</p>
+        {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
+        <DialogFooter>
+          <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>{t("approveDialog.cancel")}</Button>
+          <Button type="button" variant="success" disabled={saving} onClick={() => void confirm()}>
+            {saving ? t("approveDialog.confirming") : t("approveDialog.confirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

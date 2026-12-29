@@ -5,6 +5,7 @@ import { logAudit, type AuditActor } from "@/lib/audit/log-audit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { EventDeps } from "./event-service";
+import { sendApprovalConfirmation } from "./booking-confirmation";
 import { SupabaseEventStore } from "./supabase-event-store";
 
 /**
@@ -18,6 +19,7 @@ export async function getEventDeps(actor: AuditActor): Promise<EventDeps> {
     : await createSupabaseServerClient();
   return {
     store: new SupabaseEventStore(session, createSupabaseAdminClient),
+    confirmApproval: (input) => sendApprovalConfirmation(createSupabaseAdminClient, input),
     audit: (entry) =>
       logAudit({
         actor,

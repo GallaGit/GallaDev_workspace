@@ -72,6 +72,8 @@ export function stubCalendarFetch(opts: {
   items: CalendarItem[];
   events?: EventRecord[];
   assignable?: unknown[];
+  defaultMeetingUrl?: string | null;
+  confirmation?: unknown;
 }) {
   const calls: FetchCall[] = [];
   const events = new Map((opts.events ?? []).map((e) => [e.id, e]));
@@ -82,6 +84,7 @@ export function stubCalendarFetch(opts: {
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, method, body });
+      if (url === "/api/profile/meeting-url") return json({ url: opts.defaultMeetingUrl ?? null });
       if (url.startsWith("/api/calendar")) return json({ items: opts.items });
       if (url.endsWith("/attendees/assignable")) return json({ users: opts.assignable ?? [] });
       if (url.endsWith("/attendees") && method === "PUT") {
@@ -100,7 +103,7 @@ export function stubCalendarFetch(opts: {
         if (method === "PATCH") {
           const next = { ...rec, ...body };
           events.set(rec.id, next);
-          return json({ event: next, activityRecorded: body.status === "done" && rec.leadId ? true : null });
+          return json({ event: next, activityRecorded: body.status === "done" && rec.leadId ? true : null, confirmation: opts.confirmation ?? null });
         }
         if (method === "DELETE") return json({ ok: true });
       }

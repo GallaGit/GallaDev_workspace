@@ -3,10 +3,10 @@ import type {
   AssignableUser,
   CalendarItem,
 } from "@/lib/events/event-service";
-import type { EventRecord } from "@/lib/events/types";
+import type { ConfirmationOutcome, EventRecord } from "@/lib/events/types";
 import type { EventStatus, EventType } from "@/lib/domain/event";
 
-export type { AssignableUser, CalendarItem, EventRecord };
+export type { AssignableUser, CalendarItem, ConfirmationOutcome, EventRecord };
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -60,7 +60,11 @@ export interface EventPatchPayload {
 export async function patchEventRequest(
   id: string,
   body: EventPatchPayload,
-): Promise<{ event: EventRecord; activityRecorded: boolean | null }> {
+): Promise<{
+  event: EventRecord;
+  activityRecorded: boolean | null;
+  confirmation?: ConfirmationOutcome | null;
+}> {
   const res = await fetch(`/api/events/${id}`, {
     method: "PATCH",
     headers: JSON_HEADERS,
@@ -86,4 +90,10 @@ export async function putAttendees(id: string, userIds: string[]): Promise<Event
     body: JSON.stringify({ userIds }),
   });
   return (await readJsonResponse<{ event: EventRecord }>(res, "attendees")).event;
+}
+
+/** Enlace de videollamada por defecto del usuario en sesión (null si no tiene). */
+export async function fetchDefaultMeetingUrl(): Promise<string | null> {
+  const res = await fetch("/api/profile/meeting-url");
+  return (await readJsonResponse<{ url: string | null }>(res, "meeting-url")).url;
 }

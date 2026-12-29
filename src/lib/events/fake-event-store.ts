@@ -65,9 +65,14 @@ export class FakeEventStore implements EventStore {
     const id = `00000000-0000-4000-8000-${String(++this.seq).padStart(12, "0")}`;
     return this.seedEvent({ ...row, id });
   }
-  async updateEvent(id: string, patch: EventPatch) {
+  async updateEvent(
+    id: string,
+    patch: EventPatch,
+    guard?: { expectedStatus: EventRecord["status"] },
+  ) {
     const cur = this.events.get(id);
     if (!cur) return null;
+    if (guard && cur.status !== guard.expectedStatus) return null;
     const next = { ...cur, ...patch };
     this.events.set(id, next);
     return next;
