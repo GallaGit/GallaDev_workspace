@@ -38,6 +38,12 @@ export interface ComposeInput {
   subject: string;
   bodyText: string;
   bodyHtml?: string;
+  /**
+   * HTML de plantilla generado por el servidor (contenido ya escapado) que se
+   * envía tal cual a Resend. El sanitizador guardado en BD quita estilos, así
+   * que sin esto un botón con color no llegaría. Nunca pasar HTML de usuario.
+   */
+  trustedHtml?: string;
   draftId?: string;
   leadId?: string | null;
   /** Copia y copia oculta (se validan y se quitan duplicados con «Para»). */
@@ -119,7 +125,11 @@ export async function sendCompose(
       ...(bcc.length > 0 ? { bcc } : {}),
       subject,
       text: stored.text ?? bodyText,
-      ...(stored.html ? { html: stored.html } : {}),
+      ...(input.trustedHtml
+        ? { html: input.trustedHtml }
+        : stored.html
+          ? { html: stored.html }
+          : {}),
       ...(attachments.length > 0
         ? { attachments: toResendAttachments(attachments) }
         : {}),

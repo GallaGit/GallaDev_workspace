@@ -13,7 +13,14 @@ import {
   type EventType,
 } from "@/lib/domain/event";
 import type { AuditAction, AuditDiff } from "@/lib/audit/audit-diff";
-import type { EventPatch, EventRecord, EventStore, LeadRef } from "./types";
+import type {
+  ApprovalConfirmationInput,
+  ConfirmationOutcome,
+  EventPatch,
+  EventRecord,
+  EventStore,
+  LeadRef,
+} from "./types";
 
 export interface EventActorSession {
   id: string;
@@ -32,6 +39,8 @@ export interface EventAuditEntry {
 export interface EventDeps {
   store: EventStore;
   audit: (entry: EventAuditEntry) => Promise<void>;
+  /** Correo al cliente al aprobar una cita pendiente. Sin él no se envía nada. */
+  confirmApproval?: (input: ApprovalConfirmationInput) => Promise<ConfirmationOutcome>;
 }
 
 export type Result<T> =
@@ -189,6 +198,8 @@ export async function getEvent(
 export interface UpdateOutcome {
   event: EventRecord;
   activityRecorded: boolean | null;
+  /** null salvo en la transición pending → scheduled. */
+  confirmation: ConfirmationOutcome | null;
 }
 
 export async function updateEvent(
@@ -212,8 +223,18 @@ export async function updateEvent(
     return fail(400, "endsAt: endsAt debe ser >= startsAt", "invalid_body");
   }
 
-  const updated = await deps.store.updateEvent(id, patch);
-  if (!updated) return NOT_FOUND();
+  // Solo la petición que gana el UPDATE condicional aprueba (y envía el correo).
+  const approving = event.status === "pending" && patch.status === "scheduled";
+  const updated = await deps.store.updateEvent(
+    id,
+    patch,
+    approving ? { expectedStatus: "pending" } : undefined,
+  );
+  if (!updated) {
+    return approving
+      ? fail(409, "La cita ya no está pendiente", "already_decided")
+      : NOT_FOUND();
+  }
 
   const changes: Record<string, { from: string; to: string }> = {};
   for (const key of ["startsAt", "endsAt", "type", "status"] as const) {
@@ -249,7 +270,19 @@ export async function updateEvent(
       activityRecorded = false;
     }
   }
-  return { ok: true, data: { event: updated, activityRecorded } };
+
+  let confirmation: ConfirmationOutcome | null = null;
+  if (approving && deps.confirmApproval) {
+    try {
+      confirmation = await deps.confirmApproval({
+        event: updated,
+        actor: { id: session.id, role: session.role },
+      });
+    } catch {
+      confirmation = { status: "failed", reason: "exception" };
+    }
+  }
+  return { ok: true, data: { event: updated, activityRecorded, confirmation } };
 }
 
 export async function deleteEvent(

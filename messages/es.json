@@ -91,6 +91,7 @@
       "lead": "Lead",
       "internalMeeting": "Reunión interna",
       "link": "Abrir enlace",
+      "videoLink": "Videollamada",
       "outcome": "Resultado",
       "loadError": "No se pudo cargar la cita",
       "edit": "Editar",
@@ -106,6 +107,25 @@
       "format": "Formato",
       "notes": "Notas de la solicitud",
       "formats": { "video": "Videollamada", "audio": "Audio", "other": "Otro" }
+    },
+    "approveDialog": {
+      "title": "Aprobar cita",
+      "description": "Al confirmar se enviará un correo de confirmación al cliente desde hola@galladev.com con la fecha, la hora y un archivo de calendario.",
+      "link": "Enlace de videollamada",
+      "linkHint": "Opcional: déjalo vacío si es una llamada telefónica. Debe ser https.",
+      "emailNotice": "El cliente recibirá un correo (incluye el enlace si lo indicas).",
+      "confirm": "Aprobar y enviar correo",
+      "confirming": "Aprobando…",
+      "cancel": "Cancelar",
+      "invalidUrl": "El enlace debe ser una URL https válida"
+    },
+    "confirmation": {
+      "sent": "Cita aprobada y correo enviado al cliente",
+      "no_email": "Cita aprobada, pero el lead no tiene email: el cliente NO ha recibido confirmación",
+      "demo": "Cita aprobada. En modo demo no se envía correo real",
+      "not_allowed": "Cita aprobada, pero no tienes permiso para enviar el correo",
+      "failed": "Cita aprobada, pero el correo al cliente NO se pudo enviar. Avísale manualmente",
+      "alreadyDecided": "Esta cita ya no está pendiente"
     },
     "statusActions": {
       "approve": "Aprobar",
@@ -702,6 +722,19 @@
       "confirm": "¿Seguro? Expulsará todos los dispositivos, incluido este.",
       "confirmGlobal": "Confirmar cierre global",
       "cancel": "Cancelar"
+    },
+    "meetingRoomPanel": {
+      "title": "Sala de videollamada por defecto",
+      "description": "Opcional. Se propone al aprobar una cita web y se puede cambiar en cada cita. Vale cualquier proveedor (Whereby, Meet, Zoom…). Solo afecta a tu perfil.",
+      "label": "Enlace de tu sala (https)",
+      "placeholder": "https://",
+      "save": "Guardar sala",
+      "saving": "Guardando…",
+      "saved": "Sala guardada",
+      "cleared": "Sala eliminada",
+      "loadError": "No se pudo cargar tu sala",
+      "saveError": "No se pudo guardar la sala",
+      "invalid": "Introduce una URL https válida"
     },
     "signaturesPanel": {
       "title": "Firmas de correo",

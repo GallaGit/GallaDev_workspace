@@ -141,11 +141,14 @@ export class SupabaseEventStore implements EventStore {
     return mapEventRow(data as unknown as EventRow);
   }
 
-  async updateEvent(id: string, patch: EventPatch): Promise<EventRecord | null> {
-    const { data, error } = await this.session
-      .from("events")
-      .update(patchToRow(patch))
-      .eq("id", id)
+  async updateEvent(
+    id: string,
+    patch: EventPatch,
+    guard?: { expectedStatus: EventStatus },
+  ): Promise<EventRecord | null> {
+    let query = this.session.from("events").update(patchToRow(patch)).eq("id", id);
+    if (guard) query = query.eq("status", guard.expectedStatus);
+    const { data, error } = await query
       .select(EVENT_COLUMNS)
       .maybeSingle();
     if (error) throw new Error(`events update: ${error.message}`);

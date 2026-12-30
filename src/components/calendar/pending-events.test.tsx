@@ -53,9 +53,58 @@ describe("citas pending en /calendario", () => {
     expect(screen.getByTestId("event-booking-notes").textContent).toContain("facturación");
 
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    await screen.findByTestId("approve-dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar y enviar correo" }));
     await waitFor(() => expect(screen.getByTestId("event-status").textContent).toBe("Programada"));
     const patch = calls.find((c) => c.method === "PATCH");
-    expect(patch?.body).toEqual({ status: "scheduled" });
+    expect(patch?.body).toEqual({ status: "scheduled", meetingUrl: null });
+  });
+
+  it("el modal avisa del correo, precarga el enlace por defecto y es editable", async () => {
+    const calls = stubCalendarFetch({
+      items: [calendarEvent(pending)],
+      events: [pending],
+      defaultMeetingUrl: "https://whereby.com/sala-ociel",
+      confirmation: { status: "sent" },
+    });
+    renderWithIntl(<CalendarPage />);
+    fireEvent.click(await screen.findByTestId("calendar-item-event"));
+    await screen.findByTestId("event-detail");
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    const input = (await screen.findByLabelText("Enlace de videollamada")) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("https://whereby.com/sala-ociel"));
+    expect(screen.getByTestId("approve-email-notice").textContent).toContain("correo");
+    fireEvent.change(input, { target: { value: "https://meet.example.com/otra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar y enviar correo" }));
+    await waitFor(() => expect(screen.getByTestId("event-status").textContent).toBe("Programada"));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+      status: "scheduled",
+      meetingUrl: "https://meet.example.com/otra",
+    });
+  });
+
+  it("enlace http se rechaza en el modal sin llamar al servidor", async () => {
+    const calls = stubCalendarFetch({ items: [calendarEvent(pending)], events: [pending] });
+    renderWithIntl(<CalendarPage />);
+    fireEvent.click(await screen.findByTestId("calendar-item-event"));
+    await screen.findByTestId("event-detail");
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    fireEvent.change(await screen.findByLabelText("Enlace de videollamada"), { target: { value: "http://x.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar y enviar correo" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("https");
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("si el correo no se pudo enviar, avisa claramente y mantiene la aprobación", async () => {
+    const { toast } = await import("sonner");
+    stubCalendarFetch({ items: [calendarEvent(pending)], events: [pending], confirmation: { status: "failed", reason: "send-failed" } });
+    renderWithIntl(<CalendarPage />);
+    fireEvent.click(await screen.findByTestId("calendar-item-event"));
+    await screen.findByTestId("event-detail");
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Aprobar y enviar correo" }));
+    await waitFor(() => expect(screen.getByTestId("event-status").textContent).toBe("Programada"));
+    expect(vi.mocked(toast.error).mock.calls.at(-1)?.[0]).toContain("NO se pudo enviar");
   });
 
   it("rechaza (pasa a cancelada)", async () => {
@@ -88,6 +137,7 @@ describe("citas pending en la ficha del lead", () => {
     fireEvent.click(row);
     await screen.findByTestId("event-detail");
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Aprobar y enviar correo" }));
     await waitFor(() => expect(screen.getByTestId("event-status").textContent).toBe("Programada"));
   });
 });
