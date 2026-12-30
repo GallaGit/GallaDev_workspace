@@ -55,6 +55,7 @@ export interface EventPatchPayload {
   meetingUrl?: string | null;
   status?: EventStatus;
   outcomeNote?: string | null;
+  notifyClient?: boolean;
 }
 
 export async function patchEventRequest(

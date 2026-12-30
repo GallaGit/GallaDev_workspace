@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { BookingFormat, BookingKind, EventType } from "@/lib/domain/event";
+import type { BookingFormat, BookingKind, EventLocale, EventType } from "@/lib/domain/event";
 import type { BusyInterval } from "./availability";
 
 export interface PendingEventInsert {
@@ -13,6 +13,7 @@ export interface PendingEventInsert {
   bookingKind: BookingKind;
   bookingFormat: BookingFormat;
   bookingNotes: string | null;
+  locale: EventLocale;
   createdBy: string;
 }
 
@@ -67,6 +68,7 @@ export function getBookingStore(): BookingStore {
           booking_kind: row.bookingKind,
           booking_format: row.bookingFormat,
           booking_notes: row.bookingNotes,
+          locale: row.locale,
           created_by: row.createdBy,
         })
         .select("id")

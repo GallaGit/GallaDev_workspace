@@ -38,6 +38,22 @@ export type EventDialogTarget =
 const selectClass =
   "flex h-9 w-full rounded-md border border-gris-300 bg-blanco px-3 text-sm text-grafito dark:border-gris-600 dark:bg-gris-800 dark:text-gris-100";
 
+type ClientEmailOutcome = Awaited<ReturnType<typeof patchEventRequest>>["confirmation"];
+
+/** Avisa del resultado del correo al cliente tras cancelar/reprogramar. */
+function toastClientEmail(
+  t: (key: string) => string,
+  outcome: ClientEmailOutcome | undefined,
+) {
+  if (!outcome) return;
+  if (outcome.status === "sent") {
+    toast.success(t("clientEmail.sent"));
+    return;
+  }
+  const key = outcome.status === "skipped" ? outcome.reason : "failed";
+  (key === "demo" ? toast.success : toast.error)(t(`clientEmail.${key}`));
+}
+
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
@@ -161,6 +177,7 @@ function EventForm({
   const [endTime, setEndTime] = useState(end.time);
   const [meetingUrl, setMeetingUrl] = useState(event?.meetingUrl ?? "");
   const [leadId, setLeadId] = useState<string>(event?.leadId ?? lockedLeadId ?? "");
+  const [notifyClient, setNotifyClient] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -174,6 +191,11 @@ function EventForm({
   );
   const leadLocked = event !== null || lockedLeadId !== null;
   const leadName = leadOptions.find((l) => l.id === leadId)?.name;
+  const canNotify = event?.status === "scheduled" && event.source === "landing" && event.leadId !== null;
+  const timesChanged =
+    event !== null &&
+    (Date.parse(madridToIso(startDate, startTime)) !== Date.parse(event.startsAt) ||
+      Date.parse(madridToIso(endDate, endTime)) !== Date.parse(event.endsAt));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -197,8 +219,10 @@ function EventForm({
           startsAt,
           endsAt,
           meetingUrl: meetingUrl.trim() || null,
+          ...(canNotify && timesChanged ? { notifyClient } : {}),
         });
         toast.success(t("form.saved"));
+        if (canNotify && timesChanged && notifyClient) toastClientEmail(t, res.confirmation);
         onSaved(res.event);
       } else {
         const created = await createEventRequest({
@@ -251,6 +275,12 @@ function EventForm({
           ))}
         </select>
       </div>
+      {canNotify && timesChanged ? (
+        <label className="flex items-center gap-2 text-sm" data-testid="notify-client-reschedule">
+          <input type="checkbox" checked={notifyClient} onChange={(e) => setNotifyClient(e.target.checked)} />
+          {t("notifyClient")}
+        </label>
+      ) : null}
       {!event ? <p className="text-xs text-(--muted-fg)">{t("form.attendeesAfterCreate")}</p> : null}
       {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
       <DialogFooter>
@@ -281,6 +311,8 @@ function EventDetail({
   const [note, setNote] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [notifyClient, setNotifyClient] = useState(true);
+  const canNotifyCancel = event.status === "scheduled" && event.source === "landing" && event.leadId !== null;
 
   const start = madridParts(event.startsAt);
   const end = madridParts(event.endsAt);
@@ -292,15 +324,17 @@ function EventDetail({
     ? (leads.find((l) => l.id === event.leadId)?.companyName ?? t("detail.lead"))
     : t("detail.internalMeeting");
 
-  async function setStatus(status: EventStatus, outcomeNote?: string) {
+  async function setStatus(status: EventStatus, outcomeNote?: string, notify?: boolean) {
     setBusy(true);
     try {
       const res = await patchEventRequest(event.id, {
         status,
         ...(outcomeNote !== undefined ? { outcomeNote: outcomeNote.trim() || null } : {}),
+        ...(notify !== undefined ? { notifyClient: notify } : {}),
       });
       toast.success(t("statusActions.updated"));
       if (res.activityRecorded === false) toast.error(t("statusActions.activityFailed"));
+      if (notify) toastClientEmail(t, res.confirmation);
       setMarkingDone(false);
       setNote("");
       onChanged(res.event);
@@ -389,9 +423,15 @@ function EventDetail({
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {canNotifyCancel ? (
+                <label className="flex basis-full items-center gap-2 text-sm" data-testid="notify-client-cancel">
+                  <input type="checkbox" checked={notifyClient} onChange={(e) => setNotifyClient(e.target.checked)} />
+                  {t("notifyClient")}
+                </label>
+              ) : null}
               {event.status !== "done" ? <Button size="sm" variant="success" disabled={busy} onClick={() => setMarkingDone(true)}>{t("statusActions.markDone")}</Button> : null}
-              {event.status !== "canceled" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void setStatus("canceled")}>{t("statusActions.cancel")}</Button> : null}
+              {event.status !== "canceled" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void setStatus("canceled", undefined, canNotifyCancel ? notifyClient : undefined)}>{t("statusActions.cancel")}</Button> : null}
               {event.status !== "no_show" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void setStatus("no_show")}>{t("statusActions.noShow")}</Button> : null}
               {event.status !== "scheduled" ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => void setStatus("scheduled")}>{t("statusActions.reschedule")}</Button> : null}
             </div>

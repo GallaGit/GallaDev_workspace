@@ -10,6 +10,8 @@ export const ACCENT_COLOR = "#7A1F2B";
 export const CONFIRMATION_TIMEZONE = "Europe/Madrid";
 const MEETING_URL_MAX = 2000;
 
+export type ClientEmailKind = "ack" | "confirmed" | "rescheduled" | "canceled" | "reminder";
+
 export interface ConfirmationInput {
   eventId: string;
   startsAt: string;
@@ -21,14 +23,27 @@ export interface ConfirmationInput {
   organizerEmail: string;
   /** Instante de generación; inyectable para tests. */
   now?: Date;
+  /** SEQUENCE del .ics (0 al confirmar; mayor en reprogramar/cancelar). */
+  sequence?: number;
+  /** METHOD del .ics (PUBLISH por defecto; CANCEL al cancelar). */
+  method?: "PUBLISH" | "CANCEL";
 }
 
-export interface ConfirmationEmail {
+export interface IcsAttachment {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
+export interface ClientEmail {
   subject: string;
   text: string;
   html: string;
-  ics: { filename: string; contentType: string; content: Buffer };
+  /** null en acuse y recordatorio (sin .ics). */
+  ics: IcsAttachment | null;
 }
+
+export type ConfirmationEmail = ClientEmail & { ics: IcsAttachment };
 
 /** https obligatorio, sin credenciales ni espacios; devuelve la URL normalizada. */
 export function parseHttpsMeetingUrl(raw: unknown): string | null {
@@ -92,48 +107,115 @@ function icsUtc(iso: string): string {
   return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-const COPY = {
+interface Copy {
+  summary: string;
+  greeting: string;
+  whenLabel: string;
+  tz: string;
+  linkIntro: string;
+  button: string;
+  addTitle: string;
+  addGoogle: string;
+  addOutlook: string;
+  attached: string;
+  reschedule: string;
+  closing: string;
+  icsFile: string;
+  locale: string;
+  subjects: Record<ClientEmailKind, (when: string) => string>;
+  intro: Record<ClientEmailKind, string>;
+  whenLabels: Record<ClientEmailKind, string>;
+  extra: Partial<Record<ClientEmailKind, string>>;
+}
+
+const COPY: Record<ConfirmationLocale, Copy> = {
   es: {
     summary: "Reunión con GallaDev",
-    subject: (when: string) => `Tu cita con GallaDev está confirmada: ${when}`,
     greeting: "Hola,",
-    intro: "Tu cita con GallaDev está confirmada.",
     whenLabel: "Fecha y hora",
     tz: "hora de Madrid",
     linkIntro: "Enlace a la videollamada:",
     button: "Unirse a la videollamada",
-    reschedule:
-      "Si necesitas cambiar la fecha o la hora, responde a este correo y lo vemos.",
-    closing: "Un saludo,",
     addTitle: "Añadir a tu calendario:",
     addGoogle: "Añadir a Google Calendar",
     addOutlook: "Añadir a Outlook",
     attached:
       "¿Usas Apple Calendar u otra aplicación de calendario? Abre el archivo .ics adjunto.",
+    reschedule:
+      "Si necesitas cambiar la fecha o la hora, responde a este correo y lo vemos.",
+    closing: "Un saludo,",
     icsFile: "cita-galladev.ics",
     locale: "es-ES",
+    subjects: {
+      ack: () => "Hemos recibido tu solicitud de cita con GallaDev",
+      confirmed: (w) => `Tu cita con GallaDev está confirmada: ${w}`,
+      rescheduled: (w) => `Tu cita con GallaDev ha cambiado: ${w}`,
+      canceled: () => "Tu cita con GallaDev ha sido cancelada",
+      reminder: (w) => `Recordatorio de tu cita con GallaDev: ${w}`,
+    },
+    intro: {
+      ack: "Hemos recibido tu solicitud de cita. Está pendiente de confirmación.",
+      confirmed: "Tu cita con GallaDev está confirmada.",
+      rescheduled: "Hemos cambiado la fecha o la hora de tu cita con GallaDev.",
+      canceled: "Lamentamos informarte de que tu cita con GallaDev ha sido cancelada.",
+      reminder: "Te recordamos tu próxima cita con GallaDev.",
+    },
+    whenLabels: {
+      ack: "Fecha y hora solicitadas",
+      confirmed: "Fecha y hora",
+      rescheduled: "Nueva fecha y hora",
+      canceled: "Cita cancelada",
+      reminder: "Fecha y hora",
+    },
+    extra: {
+      ack: "Cuando la confirmemos te enviaremos el enlace de la videollamada. Si necesitas cambiar algo, responde a este correo.",
+      canceled: "Si quieres reprogramarla, responde a este correo y lo vemos.",
+    },
   },
   en: {
     summary: "Meeting with GallaDev",
-    subject: (when: string) => `Your meeting with GallaDev is confirmed: ${when}`,
     greeting: "Hello,",
-    intro: "Your meeting with GallaDev is confirmed.",
     whenLabel: "Date and time",
     tz: "Madrid time",
     linkIntro: "Video call link:",
     button: "Join the video call",
-    reschedule:
-      "If you need to reschedule, just reply to this email and we will sort it out.",
-    closing: "Kind regards,",
     addTitle: "Add to your calendar:",
     addGoogle: "Add to Google Calendar",
     addOutlook: "Add to Outlook",
     attached:
       "Using Apple Calendar or another calendar app? Open the attached .ics file.",
+    reschedule:
+      "If you need to reschedule, just reply to this email and we will sort it out.",
+    closing: "Kind regards,",
     icsFile: "galladev-meeting.ics",
     locale: "en-GB",
+    subjects: {
+      ack: () => "We have received your meeting request with GallaDev",
+      confirmed: (w) => `Your meeting with GallaDev is confirmed: ${w}`,
+      rescheduled: (w) => `Your meeting with GallaDev has changed: ${w}`,
+      canceled: () => "Your meeting with GallaDev has been canceled",
+      reminder: (w) => `Reminder of your meeting with GallaDev: ${w}`,
+    },
+    intro: {
+      ack: "We have received your meeting request. It is pending confirmation.",
+      confirmed: "Your meeting with GallaDev is confirmed.",
+      rescheduled: "The date or time of your meeting with GallaDev has changed.",
+      canceled: "We are sorry to let you know that your meeting with GallaDev has been canceled.",
+      reminder: "This is a reminder of your upcoming meeting with GallaDev.",
+    },
+    whenLabels: {
+      ack: "Requested date and time",
+      confirmed: "Date and time",
+      rescheduled: "New date and time",
+      canceled: "Canceled meeting",
+      reminder: "Date and time",
+    },
+    extra: {
+      ack: "Once we confirm it, we will send you the video call link. If you need to change anything, just reply to this email.",
+      canceled: "If you would like to reschedule, just reply to this email and we will sort it out.",
+    },
   },
-} as const;
+};
 
 /** Fecha y hora en Europe/Madrid, p. ej. «miércoles, 30 de diciembre de 2026, 10:00–10:30». */
 export function formatWhen(
@@ -198,23 +280,25 @@ export function buildCalendarLinks(input: ConfirmationInput): {
 export function buildIcs(input: ConfirmationInput): string {
   const copy = COPY[input.locale ?? "es"];
   const url = input.meetingUrl ? parseHttpsMeetingUrl(input.meetingUrl) : null;
+  const method = input.method ?? "PUBLISH";
+  const cancel = method === "CANCEL";
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//GallaDev//GDW Booking//ES",
     "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
+    `METHOD:${method}`,
     "BEGIN:VEVENT",
     `UID:${input.eventId}@galladev.com`,
     `DTSTAMP:${icsUtc((input.now ?? new Date()).toISOString())}`,
     `DTSTART:${icsUtc(input.startsAt)}`,
     `DTEND:${icsUtc(input.endsAt)}`,
-    "SEQUENCE:0",
-    "STATUS:CONFIRMED",
+    `SEQUENCE:${Math.max(0, Math.floor(input.sequence ?? 0))}`,
+    `STATUS:${cancel ? "CANCELLED" : "CONFIRMED"}`,
     `SUMMARY:${escapeIcsText(copy.summary)}`,
     `ORGANIZER;CN=GallaDev:mailto:${input.organizerEmail}`,
   ];
-  if (url) {
+  if (url && !cancel) {
     lines.push(
       `DESCRIPTION:${escapeIcsText(`${copy.linkIntro} ${url}`)}`,
       `LOCATION:${escapeIcsText(url)}`,
@@ -225,12 +309,20 @@ export function buildIcs(input: ConfirmationInput): string {
   return `${lines.map(foldIcsLine).join("\r\n")}\r\n`;
 }
 
-export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEmail {
+/** SEQUENCE creciente para reprogramar/cancelar (minutos desde epoch; > 0 de la confirmación). */
+export function icsSequenceFor(now: Date = new Date()): number {
+  return Math.floor(now.getTime() / 60_000);
+}
+
+export function buildClientEmail(kind: ClientEmailKind, input: ConfirmationInput): ClientEmail {
   const locale = input.locale ?? "es";
   const copy = COPY[locale];
   const url = input.meetingUrl ? parseHttpsMeetingUrl(input.meetingUrl) : null;
-  const when = formatWhen(input.startsAt, input.endsAt, locale);
+  const showVideo = url !== null && (kind === "confirmed" || kind === "rescheduled" || kind === "reminder");
+  const showCalendar = kind === "confirmed" || kind === "rescheduled" || kind === "reminder";
+  const hasIcs = kind === "confirmed" || kind === "rescheduled" || kind === "canceled";
   const links = buildCalendarLinks(input);
+  const when = formatWhen(input.startsAt, input.endsAt, locale);
   const whenLine = `${when} (${copy.tz})`;
   const subjectWhen = new Intl.DateTimeFormat(copy.locale, {
     timeZone: CONFIRMATION_TIMEZONE,
@@ -240,20 +332,27 @@ export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEm
     minute: "2-digit",
     hour12: false,
   }).format(new Date(input.startsAt));
+  const whenLabel = copy.whenLabels[kind];
+  const tail =
+    kind === "ack" || kind === "canceled" ? (copy.extra[kind] ?? "") : copy.reschedule;
 
   const text = [
     copy.greeting,
     "",
-    copy.intro,
-    `${copy.whenLabel}: ${whenLine}`,
-    ...(url ? ["", `${copy.linkIntro} ${url}`] : []),
+    copy.intro[kind],
+    `${whenLabel}: ${whenLine}`,
+    ...(showVideo ? ["", `${copy.linkIntro} ${url}`] : []),
+    ...(showCalendar
+      ? [
+          "",
+          copy.addTitle,
+          `- ${copy.addGoogle}: ${links.google}`,
+          `- ${copy.addOutlook}: ${links.outlook}`,
+          ...(hasIcs ? [copy.attached] : []),
+        ]
+      : []),
     "",
-    `${copy.addTitle}`,
-    `- ${copy.addGoogle}: ${links.google}`,
-    `- ${copy.addOutlook}: ${links.outlook}`,
-    copy.attached,
-    "",
-    copy.reschedule,
+    tail,
     "",
     copy.closing,
     "GallaDev",
@@ -267,32 +366,50 @@ export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEm
 <tr><td style="padding:28px 28px 8px 28px;font-size:18px;font-weight:bold;color:${ACCENT_COLOR};">GallaDev</td></tr>
 <tr><td style="padding:8px 28px;font-size:15px;line-height:1.5;">
 <p style="margin:0 0 12px 0;">${escapeHtml(copy.greeting)}</p>
-<p style="margin:0 0 12px 0;">${escapeHtml(copy.intro)}</p>
-<p style="margin:0 0 12px 0;"><strong>${escapeHtml(copy.whenLabel)}:</strong><br>${escapeHtml(whenLine)}</p>${
-    safeUrl
+<p style="margin:0 0 12px 0;">${escapeHtml(copy.intro[kind])}</p>
+<p style="margin:0 0 12px 0;"><strong>${escapeHtml(whenLabel)}:</strong><br>${escapeHtml(whenLine)}</p>${
+    showVideo && safeUrl
       ? `
 <p style="margin:20px 0;"><a href="${safeUrl}" style="display:inline-block;background:${ACCENT_COLOR};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold;">${escapeHtml(copy.button)}</a></p>
 <p style="margin:0 0 12px 0;font-size:13px;color:#555555;">${escapeHtml(copy.linkIntro)} <a href="${safeUrl}" style="color:${ACCENT_COLOR};">${safeUrl}</a></p>`
       : ""
-  }
+  }${
+    showCalendar
+      ? `
 <p style="margin:16px 0 6px 0;font-size:13px;color:#555555;">${escapeHtml(copy.addTitle)}</p>
-<p style="margin:0 0 12px 0;font-size:13px;"><a href="${escapeHtml(links.google)}" style="color:${ACCENT_COLOR};text-decoration:underline;">${escapeHtml(copy.addGoogle)}</a> &nbsp;·&nbsp; <a href="${escapeHtml(links.outlook)}" style="color:${ACCENT_COLOR};text-decoration:underline;">${escapeHtml(copy.addOutlook)}</a></p>
-<p style="margin:0 0 12px 0;font-size:12px;color:#777777;">${escapeHtml(copy.attached)}</p>
-<p style="margin:12px 0;">${escapeHtml(copy.reschedule)}</p>
+<p style="margin:0 0 12px 0;font-size:13px;"><a href="${escapeHtml(links.google)}" style="color:${ACCENT_COLOR};text-decoration:underline;">${escapeHtml(copy.addGoogle)}</a> &nbsp;·&nbsp; <a href="${escapeHtml(links.outlook)}" style="color:${ACCENT_COLOR};text-decoration:underline;">${escapeHtml(copy.addOutlook)}</a></p>${
+          hasIcs
+            ? `
+<p style="margin:0 0 12px 0;font-size:12px;color:#777777;">${escapeHtml(copy.attached)}</p>`
+            : ""
+        }`
+      : ""
+  }
+<p style="margin:12px 0;">${escapeHtml(tail)}</p>
 <p style="margin:16px 0 0 0;">${escapeHtml(copy.closing)}<br>GallaDev</p>
 </td></tr>
 <tr><td style="padding:16px 28px 24px 28px;font-size:12px;color:#888888;">galladev.com</td></tr>
 </table></td></tr></table>
 </body></html>`;
 
+  const icsInput: ConfirmationInput =
+    kind === "canceled"
+      ? { ...input, method: "CANCEL", sequence: input.sequence ?? icsSequenceFor(input.now) }
+      : input;
   return {
-    subject: copy.subject(subjectWhen),
+    subject: copy.subjects[kind](subjectWhen),
     text,
     html,
-    ics: {
-      filename: copy.icsFile,
-      contentType: "text/calendar; charset=utf-8; method=PUBLISH",
-      content: Buffer.from(buildIcs(input), "utf8"),
-    },
+    ics: hasIcs
+      ? {
+          filename: copy.icsFile,
+          contentType: `text/calendar; charset=utf-8; method=${icsInput.method ?? "PUBLISH"}`,
+          content: Buffer.from(buildIcs(icsInput), "utf8"),
+        }
+      : null,
   };
+}
+
+export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEmail {
+  return buildClientEmail("confirmed", input) as ConfirmationEmail;
 }

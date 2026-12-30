@@ -4,51 +4,64 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthDisabled } from "@/lib/auth";
 import { isVisitorRequest } from "@/lib/demo/visitor-request";
 import {
-  buildConfirmationEmail,
+  buildClientEmail,
   parseHttpsMeetingUrl,
+  type ClientEmailKind,
+  type ConfirmationLocale,
 } from "@/lib/email/booking-confirmation-email";
 import { SHARED_MAILBOX, isValidExternalEmail } from "@/lib/email/mailboxes";
 import { sendCompose } from "@/lib/email/send-compose";
 import type { ApprovalConfirmationInput, ConfirmationOutcome } from "./types";
 
+export interface ClientEmailContext {
+  eventId: string;
+  leadId: string | null;
+  startsAt: string;
+  endsAt: string;
+  meetingUrl: string | null;
+  locale: ConfirmationLocale;
+  /** Destinatario ya conocido (acuse en la ingesta); si falta se lee del lead. */
+  to?: string;
+}
+
 /**
- * Envía la confirmación al cliente tras pasar una cita de `pending` a
- * `scheduled`. Va por `sendCompose` (mismo camino que /correo): desde
- * hola@galladev.com, hilo guardado y enlazado al lead, y las respuestas
- * entran por el buzón compartido. Nunca lanza: el llamador conserva la
- * aprobación aunque el envío falle.
+ * Único camino de los correos al cliente (acuse, confirmación, reprogramación,
+ * cancelación y recordatorio): desde hola@galladev.com por `sendCompose`, hilo
+ * guardado y ligado al lead; las respuestas entran por el buzón compartido.
+ * Nunca lanza: el llamador conserva su operación aunque el envío falle.
+ * No envía con demo/visitante ni con AUTH_DISABLED.
  */
-export async function sendApprovalConfirmation(
+export async function sendClientEmail(
   admin: () => SupabaseClient,
-  input: ApprovalConfirmationInput,
+  kind: ClientEmailKind,
+  ctx: ClientEmailContext,
 ): Promise<ConfirmationOutcome> {
   try {
-    if (input.actor.role !== "Admin" && input.actor.role !== "Seller") {
-      return { status: "skipped", reason: "not_allowed" };
-    }
     if (isAuthDisabled() || (await isVisitorRequest())) {
       return { status: "skipped", reason: "demo" };
     }
-    const { event } = input;
-    if (!event.leadId) return { status: "skipped", reason: "no_email" };
+    if (!ctx.leadId) return { status: "skipped", reason: "no_email" };
 
-    const { data, error } = await admin()
-      .from("leads")
-      .select("email")
-      .eq("id", event.leadId)
-      .maybeSingle();
-    if (error) return { status: "failed", reason: "lead_lookup" };
-    const to = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+    let to = ctx.to?.trim().toLowerCase() ?? "";
+    if (!to) {
+      const { data, error } = await admin()
+        .from("leads")
+        .select("email")
+        .eq("id", ctx.leadId)
+        .maybeSingle();
+      if (error) return { status: "failed", reason: "lead_lookup" };
+      to = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+    }
     if (!to || !isValidExternalEmail(to)) {
       return { status: "skipped", reason: "no_email" };
     }
 
-    const meetingUrl = parseHttpsMeetingUrl(event.meetingUrl);
-    const mail = buildConfirmationEmail({
-      eventId: event.id,
-      startsAt: event.startsAt,
-      endsAt: event.endsAt,
-      meetingUrl,
+    const mail = buildClientEmail(kind, {
+      eventId: ctx.eventId,
+      startsAt: ctx.startsAt,
+      endsAt: ctx.endsAt,
+      meetingUrl: parseHttpsMeetingUrl(ctx.meetingUrl),
+      locale: ctx.locale,
       organizerEmail: SHARED_MAILBOX,
     });
     const result = await sendCompose(admin(), {
@@ -58,16 +71,41 @@ export async function sendApprovalConfirmation(
       bodyText: mail.text,
       bodyHtml: mail.html,
       trustedHtml: mail.html,
-      leadId: event.leadId,
-      attachments: [mail.ics],
+      leadId: ctx.leadId,
+      ...(mail.ics ? { attachments: [mail.ics] } : {}),
     });
     if (!result.sent) return { status: "failed", reason: result.reason };
     return { status: "sent" };
   } catch (e) {
-    console.error(
-      "[booking-confirmation] unexpected:",
-      e instanceof Error ? e.name : "error",
-    );
+    console.error("[client-email] unexpected:", e instanceof Error ? e.name : "error");
     return { status: "failed", reason: "exception" };
   }
+}
+
+/** Confirmación al aprobar una cita pendiente (solo Admin/Seller). */
+export async function sendApprovalConfirmation(
+  admin: () => SupabaseClient,
+  input: ApprovalConfirmationInput,
+): Promise<ConfirmationOutcome> {
+  return sendEventEmail(admin, "confirmed", input);
+}
+
+/** Correo al cliente por un cambio hecho por un usuario (confirmación, reprogramar, cancelar). */
+export async function sendEventEmail(
+  admin: () => SupabaseClient,
+  kind: ClientEmailKind,
+  input: ApprovalConfirmationInput,
+): Promise<ConfirmationOutcome> {
+  if (input.actor.role !== "Admin" && input.actor.role !== "Seller") {
+    return { status: "skipped", reason: "not_allowed" };
+  }
+  const { event } = input;
+  return sendClientEmail(admin, kind, {
+    eventId: event.id,
+    leadId: event.leadId,
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    meetingUrl: event.meetingUrl,
+    locale: event.locale,
+  });
 }

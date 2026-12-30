@@ -21,6 +21,8 @@ export function eventRecord(over: Partial<EventRecord> = {}): EventRecord {
     bookingFormat: null,
     bookingNotes: null,
     source: "workspace",
+    locale: "es",
+    reminderSentAt: null,
     createdBy: OTHER,
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
@@ -41,6 +43,8 @@ export function calendarEvent(rec: EventRecord): CalendarItem {
     endsAt: rec.endsAt,
     allDay: false,
     readOnly: false,
+    meetingUrl: rec.meetingUrl,
+    mine: true,
   };
 }
 

@@ -108,6 +108,26 @@
       "notes": "Request notes",
       "formats": { "video": "Video call", "audio": "Audio", "other": "Other" }
     },
+    "notifyClient": "Notify the client by email",
+    "clientEmail": {
+      "sent": "Email sent to the client",
+      "no_email": "The lead has no email: the client has NOT been notified",
+      "demo": "Demo mode: no real email is sent",
+      "not_allowed": "You are not allowed to email the client",
+      "failed": "The email to the client could NOT be sent. Please let them know manually"
+    },
+    "alert": {
+      "title": "Your appointment starts soon",
+      "startsIn": "Starts in {time}",
+      "startedNow": "Starting now",
+      "time": "Time (Madrid)",
+      "client": "Client",
+      "minimize": "Minimize",
+      "openVideo": "Open video call",
+      "noLink": "No video-call link",
+      "expand": "Show appointment alert",
+      "dismiss": "Dismiss alert"
+    },
     "approveDialog": {
       "title": "Approve booking",
       "description": "Confirming sends a confirmation email to the client from hola@galladev.com with the date, time and a calendar file.",

@@ -37,6 +37,20 @@ export function CalendarPage() {
   const [reload, setReload] = useState(0);
   const [dialog, setDialog] = useState<EventDialogTarget | null>(null);
 
+  // Enlace profundo (?event=<uuid>&date=YYYY-MM-DD), p. ej. desde el aviso interno de una solicitud.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const date = params.get("date");
+    const eventId = params.get("event");
+    // Sincroniza con la URL (sistema externo) una sola vez al montar.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setAnchor(date);
+    if (eventId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventId)) {
+      setDialog({ kind: "event", id: eventId });
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
   const range = useMemo(() => computeRange(view, anchor), [view, anchor]);
   const canCreate = canCreateEvents(role);
   const kindsKey = [...kinds].sort().join(",");

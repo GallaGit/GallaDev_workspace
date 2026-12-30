@@ -96,8 +96,8 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/api/email/inbound") {
     return forward();
   }
-  // Cron de retención: auth por CRON_SECRET, no por sesión.
-  if (pathname === "/api/cron/retention") {
+  // Crons (retención, recordatorios): auth por CRON_SECRET, no por sesión.
+  if (pathname === "/api/cron/retention" || pathname === "/api/cron/reminders") {
     return forward();
   }
   if (pathname.startsWith("/login")) {

@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/retention",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/reminders?window_hours=48",
+      "schedule": "0 7 * * *"
     }
   ]
 }

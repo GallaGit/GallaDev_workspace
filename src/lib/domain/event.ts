@@ -14,6 +14,9 @@ export type BookingKind = (typeof BOOKING_KINDS)[number];
 export const BOOKING_FORMATS = ["video", "audio", "other"] as const;
 export type BookingFormat = (typeof BOOKING_FORMATS)[number];
 
+export const EVENT_LOCALES = ["es", "en"] as const;
+export type EventLocale = (typeof EVENT_LOCALES)[number];
+
 export const EVENT_SOURCES = ["workspace", "landing"] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
@@ -141,6 +144,7 @@ export const eventUpdateSchema = z
     endsAt: isoDateTime,
     meetingUrl: httpsUrl.nullable(),
     status: z.enum(EVENT_STATUSES),
+    notifyClient: z.boolean(),
     outcomeNote: z
       .string()
       .trim()

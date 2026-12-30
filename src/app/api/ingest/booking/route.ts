@@ -4,6 +4,8 @@ import { endsAtFor, hasConflict, meetsMinLead } from "@/lib/booking/availability
 import { bookingSchema } from "@/lib/booking/schema";
 import { getBookingStore } from "@/lib/booking/store";
 import { AUDIT_SYSTEM_ACTOR, logAudit } from "@/lib/audit/log-audit";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { sendClientEmail } from "@/lib/events/booking-confirmation";
 import { sendBookingNotification } from "@/lib/email/send-booking-email";
 import { mapIngestToLeadCreate } from "@/lib/ingest/validate-ingest";
 import { getPrivilegedLeadRepository } from "@/lib/repository/get-repository";
@@ -133,6 +135,7 @@ export async function POST(request: Request) {
       bookingKind: input.kind,
       bookingFormat: input.format,
       bookingNotes: input.notes ?? null,
+      locale: input.locale,
       createdBy: adminId,
     });
 
@@ -166,11 +169,34 @@ export async function POST(request: Request) {
         kind: input.kind,
         format: input.format,
         duration: input.duration,
-        startsAtLabel: `${when.date} ${when.time}`,
+        startsAt,
+        endsAt,
         notes: input.notes,
-        leadId,
         eventId: event.id,
+        madridDate: when.date,
+        locale: input.locale,
       });
+    } catch (e) {
+      logRouteError(
+        { route: ROUTE, errorClass: errorClassOf(e), requestId },
+        "warn",
+      );
+    }
+
+    // Acuse al cliente: fail-open, nunca bloquea ni falla la reserva.
+    try {
+      const ack = await sendClientEmail(createSupabaseAdminClient, "ack", {
+        eventId: event.id,
+        leadId,
+        startsAt,
+        endsAt,
+        meetingUrl: null,
+        locale: input.locale,
+        to: input.email,
+      });
+      if (ack.status === "failed") {
+        logRouteError({ route: ROUTE, errorClass: `Ack:${ack.reason}`, requestId }, "warn");
+      }
     } catch (e) {
       logRouteError(
         { route: ROUTE, errorClass: errorClassOf(e), requestId },

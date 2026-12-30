@@ -41,6 +41,11 @@ export interface EventDeps {
   audit: (entry: EventAuditEntry) => Promise<void>;
   /** Correo al cliente al aprobar una cita pendiente. Sin él no se envía nada. */
   confirmApproval?: (input: ApprovalConfirmationInput) => Promise<ConfirmationOutcome>;
+  /** Correo al cliente al cancelar o reprogramar una cita web ya programada. */
+  notifyClient?: (
+    kind: "rescheduled" | "canceled",
+    input: ApprovalConfirmationInput,
+  ) => Promise<ConfirmationOutcome>;
 }
 
 export type Result<T> =
@@ -215,7 +220,10 @@ export async function updateEvent(
 
   const parsed = eventUpdateSchema.safeParse(body);
   if (!parsed.success) return fail(400, zodMessage(parsed.error), "invalid_body");
-  const patch: EventPatch = parsed.data;
+  const { notifyClient, ...rest } = parsed.data;
+  const patch: EventPatch = { ...rest };
+  const auditedFields = Object.keys(rest).sort();
+  if (Object.keys(patch).length === 0) return fail(400, "Sin cambios", "invalid_body");
 
   const startsAt = patch.startsAt ?? event.startsAt;
   const endsAt = patch.endsAt ?? event.endsAt;
@@ -225,15 +233,28 @@ export async function updateEvent(
 
   // Solo la petición que gana el UPDATE condicional aprueba (y envía el correo).
   const approving = event.status === "pending" && patch.status === "scheduled";
-  const updated = await deps.store.updateEvent(
-    id,
-    patch,
-    approving ? { expectedStatus: "pending" } : undefined,
-  );
+  const canceling = event.status === "scheduled" && patch.status === "canceled";
+  const timeChanged =
+    (patch.startsAt !== undefined && Date.parse(patch.startsAt) !== Date.parse(event.startsAt)) ||
+    (patch.endsAt !== undefined && Date.parse(patch.endsAt) !== Date.parse(event.endsAt));
+  const startChanged =
+    patch.startsAt !== undefined && Date.parse(patch.startsAt) !== Date.parse(event.startsAt);
+  const rescheduling =
+    event.status === "scheduled" &&
+    timeChanged &&
+    (patch.status === undefined || patch.status === "scheduled");
+  // El recordatorio de ~24 h se vuelve a armar si cambia el inicio.
+  if (startChanged) patch.reminderSentAt = null;
+  const guard = approving
+    ? { expectedStatus: "pending" as const }
+    : canceling || rescheduling
+      ? { expectedStatus: "scheduled" as const }
+      : undefined;
+  const updated = await deps.store.updateEvent(id, patch, guard);
   if (!updated) {
-    return approving
-      ? fail(409, "La cita ya no está pendiente", "already_decided")
-      : NOT_FOUND();
+    if (approving) return fail(409, "La cita ya no está pendiente", "already_decided");
+    if (guard) return fail(409, "La cita ya ha cambiado", "status_changed");
+    return NOT_FOUND();
   }
 
   const changes: Record<string, { from: string; to: string }> = {};
@@ -247,7 +268,7 @@ export async function updateEvent(
     entityId: id,
     leadId: event.leadId,
     diff: {
-      fields: Object.keys(patch).sort(),
+      fields: auditedFields,
       ...(Object.keys(changes).length > 0 ? { changes } : {}),
     },
   });
@@ -275,6 +296,22 @@ export async function updateEvent(
   if (approving && deps.confirmApproval) {
     try {
       confirmation = await deps.confirmApproval({
+        event: updated,
+        actor: { id: session.id, role: session.role },
+      });
+    } catch {
+      confirmation = { status: "failed", reason: "exception" };
+    }
+  }
+  if (
+    (canceling || rescheduling) &&
+    notifyClient === true &&
+    event.source === "landing" &&
+    event.leadId &&
+    deps.notifyClient
+  ) {
+    try {
+      confirmation = await deps.notifyClient(canceling ? "canceled" : "rescheduled", {
         event: updated,
         actor: { id: session.id, role: session.role },
       });
@@ -386,6 +423,9 @@ export type CalendarItem =
       endsAt: string;
       allDay: false;
       readOnly: false;
+      meetingUrl: string | null;
+      /** Cita propia del usuario en sesión (para avisos): Seller = todo lo visible; Admin = creada, asistida o de su lead. */
+      mine: boolean;
     }
   | {
       kind: "follow_up";
@@ -475,6 +515,12 @@ export async function getCalendar(
         endsAt: e.endsAt,
         allDay: false,
         readOnly: false,
+        meetingUrl: e.meetingUrl,
+        mine:
+          actor.role !== "Admin" ||
+          e.createdBy === actor.id ||
+          e.attendeeIds.includes(actor.id) ||
+          lead?.responsibleId === actor.id,
       });
     }
   }

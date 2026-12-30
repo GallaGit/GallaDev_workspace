@@ -11,7 +11,7 @@ const store = vi.hoisted(() => ({
 const repo = vi.hoisted(() => ({
   list: vi.fn(async (): Promise<unknown[]> => []),
   create: vi.fn(async (...[]: [Record<string, unknown>]) => ({ id: "lead-new" })),
-  update: vi.fn(async (...[]: [string, Record<string, unknown>]) => ({ id: "x" })),
+  update: vi.fn(async (...[]: [unknown, string, Record<string, unknown>]) => ({ id: "x" })),
 }));
 const logAudit = vi.hoisted(() => vi.fn(async (...[]: [Record<string, unknown>]) => undefined));
 const sendBookingNotification = vi.hoisted(() => vi.fn(async (...[]: [Record<string, unknown>]) => ({ sent: true })));
@@ -28,6 +28,11 @@ vi.mock("@/lib/audit/log-audit", () => ({
   AUDIT_SYSTEM_ACTOR: { id: null, email: null, role: null },
 }));
 vi.mock("@/lib/email/send-booking-email", () => ({ sendBookingNotification }));
+const sendClientEmail = vi.hoisted(() =>
+  vi.fn(async (...[]: [unknown, string, Record<string, unknown>]): Promise<{ status: string; reason?: string }> => ({ status: "sent" })),
+);
+vi.mock("@/lib/events/booking-confirmation", () => ({ sendClientEmail }));
+vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({}) }));
 
 import { GET } from "./availability/route";
 import { POST } from "./route";
@@ -259,5 +264,59 @@ describe("POST /api/ingest/booking", () => {
       body: "{no",
     });
     expect((await POST(r)).status).toBe(400);
+  });
+});
+
+describe("POST /api/ingest/booking: acuse al cliente y locale", () => {
+  it("envía el acuse con el email y las horas de la reserva, en español por defecto", async () => {
+    const res = await POST(req("/api/ingest/booking", { body: valid }));
+    expect(res.status).toBe(201);
+    expect(sendClientEmail).toHaveBeenCalledTimes(1);
+    const [, kind, ctx] = sendClientEmail.mock.calls[0];
+    expect(kind).toBe("ack");
+    expect(ctx).toMatchObject({
+      eventId: "evt-1",
+      leadId: "lead-new",
+      to: "ana@example.com",
+      locale: "es",
+      meetingUrl: null,
+      startsAt: "2026-12-29T09:00:00.000Z",
+      endsAt: "2026-12-29T09:30:00.000Z",
+    });
+    expect(store.insertPendingEvent.mock.calls[0][0]).toMatchObject({ locale: "es" });
+  });
+
+  it("locale en se guarda y se usa; valores desconocidos o campos extra no rechazan", async () => {
+    const en = await POST(req("/api/ingest/booking", { body: { ...valid, locale: "EN" } }));
+    expect(en.status).toBe(201);
+    expect(store.insertPendingEvent.mock.calls[0][0]).toMatchObject({ locale: "en" });
+    expect(sendClientEmail.mock.calls[0][2]).toMatchObject({ locale: "en" });
+
+    for (const extra of [{ locale: "fr" }, { locale: 5 }, { locale: null }, { campoNuevo: "x" }]) {
+      store.listBusy.mockResolvedValue([]);
+      const res = await POST(req("/api/ingest/booking", { body: { ...valid, ...extra } }));
+      expect(res.status).toBe(201);
+    }
+    expect(store.insertPendingEvent.mock.calls.slice(1).every((c) => c[0].locale === "es")).toBe(true);
+  });
+
+  it("fail-open: si el acuse falla o lanza, la reserva sigue siendo 201", async () => {
+    sendClientEmail.mockResolvedValueOnce({ status: "failed", reason: "send-failed" });
+    expect((await POST(req("/api/ingest/booking", { body: valid }))).status).toBe(201);
+    sendClientEmail.mockRejectedValueOnce(new Error("boom"));
+    expect((await POST(req("/api/ingest/booking", { body: valid }))).status).toBe(201);
+  });
+
+  it("no hay acuse si la reserva se rechaza", async () => {
+    store.listBusy.mockResolvedValue([{ startsAt: "2026-12-29T09:00:00.000Z", endsAt: "2026-12-29T09:30:00.000Z" }]);
+    expect((await POST(req("/api/ingest/booking", { body: valid }))).status).toBe(409);
+    expect(sendClientEmail).not.toHaveBeenCalled();
+  });
+
+  it("el aviso interno recibe fecha ISO y enlace, sin ids de lead", async () => {
+    await POST(req("/api/ingest/booking", { body: valid }));
+    const p = sendBookingNotification.mock.calls[0][0];
+    expect(p).toMatchObject({ eventId: "evt-1", startsAt: "2026-12-29T09:00:00.000Z", madridDate: "2026-12-29" });
+    expect(p).not.toHaveProperty("leadId");
   });
 });
