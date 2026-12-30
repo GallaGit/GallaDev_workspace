@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCalendarLinks,
+  buildClientEmail,
   buildConfirmationEmail,
   buildIcs,
   escapeHtml,
@@ -163,5 +164,69 @@ describe("enlaces de calendario", () => {
     expect(en.html).toContain("Add to Google Calendar");
     expect(en.text).toContain("Add to Outlook");
     expect(en.text).toContain("Apple Calendar");
+  });
+});
+
+describe("ciclo de correos al cliente", () => {
+  const link = "https://whereby.com/sala";
+
+  it("acuse: pendiente, hora solicitada, enlace después, responder; sin botón ni .ics", () => {
+    const m = buildClientEmail("ack", { ...base, meetingUrl: null });
+    expect(m.subject).toContain("Hemos recibido");
+    expect(m.text).toContain("pendiente de confirmación");
+    expect(m.text).toContain("10:00–10:30");
+    expect(m.text).toContain("enlace de la videollamada");
+    expect(m.text).toContain("responde a este correo");
+    expect(m.ics).toBeNull();
+    expect(m.html).not.toContain("calendar.google.com");
+    const en = buildClientEmail("ack", { ...base, meetingUrl: null, locale: "en" });
+    expect(en.text).toContain("pending confirmation");
+    expect(en.text).toContain("reply to this email");
+  });
+
+  it("reprogramar: nueva hora, enlace, links de calendario y .ics con mismo UID y SEQUENCE mayor", () => {
+    const m = buildClientEmail("rescheduled", { ...base, meetingUrl: link, sequence: 123456 });
+    expect(m.subject).toContain("ha cambiado");
+    expect(m.text).toContain("Nueva fecha y hora");
+    expect(m.text).toContain(link);
+    expect(m.html).toContain("calendar.google.com");
+    expect(m.html).toContain("outlook.live.com");
+    const ics = m.ics!.content.toString();
+    expect(ics).toContain("UID:eeeeeeee-0000-4000-8000-000000000001@galladev.com");
+    expect(ics).toContain("SEQUENCE:123456");
+    expect(ics).toContain("METHOD:PUBLISH");
+    const confirmed = buildConfirmationEmail({ ...base, meetingUrl: link }).ics.content.toString();
+    expect(confirmed).toContain("SEQUENCE:0");
+  });
+
+  it("cancelar: METHOD:CANCEL, STATUS:CANCELLED, mismo UID y SEQUENCE > 0, sin botón ni links", () => {
+    const m = buildClientEmail("canceled", { ...base, meetingUrl: link });
+    expect(m.subject).toContain("cancelada");
+    expect(m.html).not.toContain("calendar.google.com");
+    expect(m.html).not.toContain("Unirse");
+    const ics = m.ics!.content.toString();
+    expect(ics).toContain("METHOD:CANCEL");
+    expect(ics).toContain("STATUS:CANCELLED");
+    expect(ics).toContain("UID:eeeeeeee-0000-4000-8000-000000000001@galladev.com");
+    expect(Number(/SEQUENCE:(\d+)/.exec(ics)![1])).toBeGreaterThan(0);
+    expect(m.ics!.contentType).toContain("method=CANCEL");
+  });
+
+  it("recordatorio: enlace y calendarios, sin .ics, en ambos idiomas", () => {
+    const es = buildClientEmail("reminder", { ...base, meetingUrl: link });
+    expect(es.subject).toContain("Recordatorio");
+    expect(es.html).toContain("Unirse a la videollamada");
+    expect(es.html).toContain("Añadir a Google Calendar");
+    expect(es.ics).toBeNull();
+    const en = buildClientEmail("reminder", { ...base, meetingUrl: link, locale: "en" });
+    expect(en.subject).toContain("Reminder");
+    expect(en.html).toContain("Join the video call");
+  });
+
+  it("ningún tipo incluye notas internas ni enlaces no https", () => {
+    for (const kind of ["ack", "confirmed", "rescheduled", "canceled", "reminder"] as const) {
+      const m = buildClientEmail(kind, { ...base, meetingUrl: "javascript:alert(1)" });
+      expect(m.html + m.text + (m.ics?.content.toString() ?? "")).not.toContain("javascript:");
+    }
   });
 });

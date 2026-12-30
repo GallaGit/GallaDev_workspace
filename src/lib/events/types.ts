@@ -1,4 +1,11 @@
-import type { BookingFormat, BookingKind, EventSource, EventStatus, EventType } from "@/lib/domain/event";
+import type {
+  BookingFormat,
+  BookingKind,
+  EventLocale,
+  EventSource,
+  EventStatus,
+  EventType,
+} from "@/lib/domain/event";
 
 export interface EventRecord {
   id: string;
@@ -15,6 +22,8 @@ export interface EventRecord {
   bookingFormat: BookingFormat | null;
   bookingNotes: string | null;
   source: EventSource;
+  locale: EventLocale;
+  reminderSentAt: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -35,7 +44,7 @@ export interface EventInsert {
 export type EventPatch = Partial<
   Pick<
     EventRecord,
-    "type" | "status" | "title" | "startsAt" | "endsAt" | "meetingUrl" | "outcomeNote"
+    "type" | "status" | "title" | "startsAt" | "endsAt" | "meetingUrl" | "outcomeNote" | "reminderSentAt"
   >
 >;
 
@@ -82,6 +91,8 @@ export interface EventStore {
   listEventsByLeadPrivileged(leadId: string): Promise<EventRecord[]>;
   removeAttendeesPrivileged(eventId: string, userIds: readonly string[]): Promise<void>;
 }
+
+export type { ClientEmailKind } from "@/lib/email/booking-confirmation-email";
 
 export type ConfirmationSkipReason = "no_email" | "demo" | "not_allowed";
 

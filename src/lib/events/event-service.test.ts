@@ -458,3 +458,100 @@ describe("updateEvent: aprobar cita pendiente", () => {
     expect(confirmApproval).not.toHaveBeenCalled();
   });
 });
+
+describe("updateEvent: cancelar y reprogramar con aviso al cliente", () => {
+  const E_SCHED = "eeeeeeee-0000-4000-8000-0000000000bb";
+  let notifyClient: ReturnType<typeof vi.fn<NonNullable<EventDeps["notifyClient"]>>>;
+
+  beforeEach(() => {
+    store.seedEvent({
+      id: E_SCHED,
+      createdBy: A,
+      leadId: L1,
+      status: "scheduled",
+      source: "landing",
+      meetingUrl: "https://whereby.com/sala",
+      reminderSentAt: "2026-12-29T07:00:00.000Z",
+    });
+    notifyClient = vi.fn<NonNullable<EventDeps["notifyClient"]>>(async () => ({ status: "sent" }));
+    deps = { ...deps, notifyClient };
+  });
+
+  it("cancelar con notifyClient avisa una vez con la cita ya cancelada", async () => {
+    const r = await updateEvent(deps, admin, E_SCHED, { status: "canceled", notifyClient: true });
+    expect(r).toMatchObject({ ok: true, data: { confirmation: { status: "sent" } } });
+    expect(notifyClient).toHaveBeenCalledTimes(1);
+    expect(notifyClient.mock.calls[0][0]).toBe("canceled");
+    expect(notifyClient.mock.calls[0][1].event.status).toBe("canceled");
+    const again = await updateEvent(deps, admin, E_SCHED, { status: "canceled", notifyClient: true });
+    expect(again).toMatchObject({ ok: true, data: { confirmation: null } });
+    expect(notifyClient).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin notifyClient (o false) no envía nada", async () => {
+    await updateEvent(deps, admin, E_SCHED, { status: "canceled" });
+    store.events.get(E_SCHED)!.status = "scheduled";
+    await updateEvent(deps, admin, E_SCHED, { status: "canceled", notifyClient: false });
+    expect(notifyClient).not.toHaveBeenCalled();
+  });
+
+  it("reprogramar avisa con la nueva hora y rearma el recordatorio", async () => {
+    const r = await updateEvent(deps, admin, E_SCHED, {
+      startsAt: "2026-12-31T10:00:00Z",
+      endsAt: "2026-12-31T10:30:00Z",
+      notifyClient: true,
+    });
+    expect(r.ok && r.data.event.reminderSentAt).toBeNull();
+    expect(notifyClient).toHaveBeenCalledTimes(1);
+    expect(notifyClient.mock.calls[0][0]).toBe("rescheduled");
+    expect(notifyClient.mock.calls[0][1].event.startsAt).toBe("2026-12-31T10:00:00Z");
+    expect(audits.at(-1)?.diff.fields).toEqual(["endsAt", "startsAt"]);
+  });
+
+  it("reprogramar sin aviso igualmente rearma el recordatorio", async () => {
+    const r = await updateEvent(deps, admin, E_SCHED, { startsAt: "2026-12-31T10:00:00Z", endsAt: "2026-12-31T10:30:00Z" });
+    expect(r.ok && r.data.event.reminderSentAt).toBeNull();
+    expect(notifyClient).not.toHaveBeenCalled();
+  });
+
+  it("cambiar solo el título, o la misma hora, no avisa ni toca el recordatorio", async () => {
+    const r = await updateEvent(deps, admin, E_SCHED, {
+      title: "Otro título",
+      startsAt: "2026-12-30T09:00:00.000Z",
+      notifyClient: true,
+    });
+    expect(r.ok && r.data.event.reminderSentAt).toBe("2026-12-29T07:00:00.000Z");
+    expect(notifyClient).not.toHaveBeenCalled();
+  });
+
+  it("no avisa en reuniones internas, citas del workspace, pendientes ni tras fallos; el cambio se mantiene", async () => {
+    store.seedEvent({ id: "eeeeeeee-0000-4000-8000-0000000000c1", createdBy: A, leadId: null, status: "scheduled", source: "landing" });
+    store.seedEvent({ id: "eeeeeeee-0000-4000-8000-0000000000c2", createdBy: A, leadId: L1, status: "scheduled", source: "workspace" });
+    store.seedEvent({ id: "eeeeeeee-0000-4000-8000-0000000000c3", createdBy: A, leadId: L1, status: "pending", source: "landing" });
+    for (const id of ["c1", "c2", "c3"]) {
+      await updateEvent(deps, admin, `eeeeeeee-0000-4000-8000-0000000000${id}`, { status: "canceled", notifyClient: true });
+    }
+    expect(notifyClient).not.toHaveBeenCalled();
+
+    notifyClient.mockRejectedValueOnce(new Error("boom"));
+    const r = await updateEvent(deps, admin, E_SCHED, { status: "canceled", notifyClient: true });
+    expect(r).toMatchObject({ ok: true, data: { confirmation: { status: "failed" } } });
+    expect(store.events.get(E_SCHED)?.status).toBe("canceled");
+  });
+
+  it("carrera: si ya no está programada, 409 y sin aviso", async () => {
+    const real = store.updateEvent.bind(store);
+    store.updateEvent = async (id, patch, guard) => {
+      store.events.get(id)!.status = "canceled";
+      return real(id, patch, guard);
+    };
+    const r = await updateEvent(deps, admin, E_SCHED, { status: "canceled", notifyClient: true });
+    expect(r).toMatchObject({ ok: false, status: 409, code: "status_changed" });
+    expect(notifyClient).not.toHaveBeenCalled();
+  });
+
+  it("Seller ajeno no puede (ni avisa)", async () => {
+    expect((await updateEvent(deps, s2, E_SCHED, { status: "canceled", notifyClient: true })).ok).toBe(false);
+    expect(notifyClient).not.toHaveBeenCalled();
+  });
+});

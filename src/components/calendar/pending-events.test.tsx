@@ -107,6 +107,45 @@ describe("citas pending en /calendario", () => {
     expect(vi.mocked(toast.error).mock.calls.at(-1)?.[0]).toContain("NO se pudo enviar");
   });
 
+  it("cancelar una cita web programada: casilla «Avisar al cliente» marcada por defecto y enviada", async () => {
+    const sched = eventRecord({
+      id: "eeeeeeee-0000-4000-8000-0000000000dd",
+      status: "scheduled",
+      source: "landing",
+      title: "Llamada web — Ana",
+      meetingUrl: "https://whereby.com/sala",
+    });
+    const calls = stubCalendarFetch({ items: [calendarEvent(sched)], events: [sched], confirmation: { status: "sent" } });
+    renderWithIntl(<CalendarPage />);
+    fireEvent.click(await screen.findByTestId("calendar-item-event"));
+    await screen.findByTestId("event-detail");
+    const box = screen.getByLabelText("Avisar al cliente por correo") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar cita" }));
+    await waitFor(() => expect(screen.getByTestId("event-status").textContent).toBe("Cancelada"));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ status: "canceled", notifyClient: true });
+  });
+
+  it("desmarcar la casilla no avisa; citas internas (workspace) no la muestran", async () => {
+    const sched = eventRecord({ id: "eeeeeeee-0000-4000-8000-0000000000de", status: "scheduled", source: "landing" });
+    const calls = stubCalendarFetch({ items: [calendarEvent(sched)], events: [sched] });
+    renderWithIntl(<CalendarPage />);
+    fireEvent.click(await screen.findByTestId("calendar-item-event"));
+    await screen.findByTestId("event-detail");
+    fireEvent.click(screen.getByLabelText("Avisar al cliente por correo"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar cita" }));
+    await waitFor(() => expect(screen.getByTestId("event-status").textContent).toBe("Cancelada"));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ status: "canceled", notifyClient: false });
+    cleanup();
+
+    const internal = eventRecord({ id: "eeeeeeee-0000-4000-8000-0000000000df", status: "scheduled", source: "workspace", leadId: null });
+    stubCalendarFetch({ items: [calendarEvent(internal)], events: [internal] });
+    renderWithIntl(<CalendarPage />);
+    fireEvent.click(await screen.findByTestId("calendar-item-event"));
+    await screen.findByTestId("event-detail");
+    expect(screen.queryByTestId("notify-client-cancel")).toBeNull();
+  });
+
   it("rechaza (pasa a cancelada)", async () => {
     const calls = stubCalendarFetch({ items: [calendarEvent(pending)], events: [pending] });
     renderWithIntl(<CalendarPage />);

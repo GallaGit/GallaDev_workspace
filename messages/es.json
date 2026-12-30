@@ -108,6 +108,26 @@
       "notes": "Notas de la solicitud",
       "formats": { "video": "Videollamada", "audio": "Audio", "other": "Otro" }
     },
+    "notifyClient": "Avisar al cliente por correo",
+    "clientEmail": {
+      "sent": "Correo enviado al cliente",
+      "no_email": "El lead no tiene email: el cliente NO ha recibido el aviso",
+      "demo": "Modo demo: no se envía correo real",
+      "not_allowed": "No tienes permiso para enviar el correo al cliente",
+      "failed": "El correo al cliente NO se pudo enviar. Avísale manualmente"
+    },
+    "alert": {
+      "title": "Tu cita empieza pronto",
+      "startsIn": "Empieza en {time}",
+      "startedNow": "Empieza ahora",
+      "time": "Hora (Madrid)",
+      "client": "Cliente",
+      "minimize": "Minimizar",
+      "openVideo": "Abrir videollamada",
+      "noLink": "Sin enlace de videollamada",
+      "expand": "Ver aviso de la cita",
+      "dismiss": "Descartar aviso"
+    },
     "approveDialog": {
       "title": "Aprobar cita",
       "description": "Al confirmar se enviará un correo de confirmación al cliente desde hola@galladev.com con la fecha, la hora y un archivo de calendario.",

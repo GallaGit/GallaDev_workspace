@@ -93,3 +93,54 @@ describe("sendApprovalConfirmation", () => {
     expect(await sendApprovalConfirmation(admin, { event, actor })).toMatchObject({ status: "failed" });
   });
 });
+
+import { sendClientEmail, sendEventEmail } from "./booking-confirmation";
+
+describe("sendClientEmail / sendEventEmail", () => {
+  const ctx = {
+    eventId: "eeeeeeee-0000-4000-8000-000000000001",
+    leadId: LEAD,
+    startsAt: "2026-12-30T09:00:00.000Z",
+    endsAt: "2026-12-30T09:30:00.000Z",
+    meetingUrl: null,
+    locale: "en" as const,
+  };
+
+  it("acuse con destinatario conocido: sin leer el lead, sin .ics, en inglés", async () => {
+    const res = await sendClientEmail(admin, "ack", { ...ctx, to: "Ana@Example.com" });
+    expect(res).toEqual({ status: "sent" });
+    const input = sendCompose.mock.calls[0][1];
+    expect(input).toMatchObject({ mailbox: "hola@galladev.com", to: "ana@example.com", leadId: LEAD });
+    expect(input.attachments).toBeUndefined();
+    expect(input.subject).toContain("received");
+  });
+
+  it("cancelar adjunta .ics METHOD:CANCEL", async () => {
+    await sendClientEmail(admin, "canceled", ctx);
+    expect(sendCompose.mock.calls[0][1].attachments[0].content.toString()).toContain("METHOD:CANCEL");
+  });
+
+  it("recordatorio no adjunta .ics", async () => {
+    await sendClientEmail(admin, "reminder", ctx);
+    expect(sendCompose.mock.calls[0][1].attachments).toBeUndefined();
+  });
+
+  it("demo, visitante o AUTH_DISABLED nunca envían, tampoco el acuse", async () => {
+    flags.visitor = true;
+    expect(await sendClientEmail(admin, "ack", { ...ctx, to: "a@b.co" })).toEqual({ status: "skipped", reason: "demo" });
+    flags.visitor = false;
+    flags.authDisabled = true;
+    expect(await sendClientEmail(admin, "reminder", ctx)).toEqual({ status: "skipped", reason: "demo" });
+    expect(sendCompose).not.toHaveBeenCalled();
+  });
+
+  it("sendEventEmail respeta el rol y usa el locale de la cita", async () => {
+    const en = { ...event, locale: "en" as const };
+    expect(await sendEventEmail(admin, "rescheduled", { event: en, actor: { id: "v", role: "Viewer" } })).toEqual({
+      status: "skipped",
+      reason: "not_allowed",
+    });
+    expect(await sendEventEmail(admin, "rescheduled", { event: en, actor })).toEqual({ status: "sent" });
+    expect(sendCompose.mock.calls[0][1].subject).toContain("has changed");
+  });
+});

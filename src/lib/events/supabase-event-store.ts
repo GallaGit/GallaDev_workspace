@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BookingFormat, BookingKind, EventSource, EventStatus, EventType } from "@/lib/domain/event";
+import type { BookingFormat, BookingKind, EventLocale, EventSource, EventStatus, EventType } from "@/lib/domain/event";
 import type {
   EventInsert,
   EventPatch,
@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 const EVENT_COLUMNS =
-  "id,lead_id,type,status,title,starts_at,ends_at,timezone,meeting_url,outcome_note,booking_kind,booking_format,booking_notes,source,created_by,created_at,updated_at,event_attendees(user_id)";
+  "id,lead_id,type,status,title,starts_at,ends_at,timezone,meeting_url,outcome_note,booking_kind,booking_format,booking_notes,source,locale,reminder_sent_at,created_by,created_at,updated_at,event_attendees(user_id)";
 
 interface EventRow {
   id: string;
@@ -29,6 +29,8 @@ interface EventRow {
   booking_format: BookingFormat | null;
   booking_notes: string | null;
   source: EventSource;
+  locale?: EventLocale | null;
+  reminder_sent_at?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -51,6 +53,8 @@ export function mapEventRow(row: EventRow): EventRecord {
     bookingFormat: row.booking_format ?? null,
     bookingNotes: row.booking_notes ?? null,
     source: row.source ?? "workspace",
+    locale: row.locale === "en" ? "en" : "es",
+    reminderSentAt: row.reminder_sent_at ?? null,
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -67,6 +71,7 @@ function patchToRow(patch: EventPatch): Record<string, unknown> {
   if (patch.endsAt !== undefined) row.ends_at = patch.endsAt;
   if (patch.meetingUrl !== undefined) row.meeting_url = patch.meetingUrl;
   if (patch.outcomeNote !== undefined) row.outcome_note = patch.outcomeNote;
+  if (patch.reminderSentAt !== undefined) row.reminder_sent_at = patch.reminderSentAt;
   return row;
 }
 

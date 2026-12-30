@@ -41,6 +41,7 @@ vi.mock("@/components/correo/correo-workspace", () => ({
 }));
 vi.mock("@/components/auth-flash-banner", () => ({ AuthFlashBanner: () => null }));
 vi.mock("@/components/auth/pending-access", () => ({ PendingAccess: () => null }));
+vi.mock("@/components/calendar/appointment-alerts", () => ({ AppointmentAlerts: () => null }));
 vi.mock("@/components/demo/demo-banner", () => ({ DemoBanner: () => null }));
 
 function shell() {

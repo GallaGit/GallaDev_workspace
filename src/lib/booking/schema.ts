@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  EVENT_LOCALES,
   BOOKING_FORMATS,
   BOOKING_KINDS,
   BOOKING_NOTES_MAX,
@@ -35,6 +36,12 @@ export const bookingSchema = z
     notes: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : typeof v === "string" ? v.trim() : v),
       z.string().max(BOOKING_NOTES_MAX).optional(),
+    ),
+    // Idioma de los correos al cliente. Cualquier valor desconocido se ignora
+    // (queda en 'es'); nunca rechaza el payload actual de la landing.
+    locale: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+      z.enum(EVENT_LOCALES).catch("es"),
     ),
     consent: z.literal(true),
     consentVersion: z.preprocess(clean, z.string().min(1).max(40)),

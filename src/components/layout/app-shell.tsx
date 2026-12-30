@@ -8,6 +8,7 @@ import { CorreoWorkspaceProvider } from "@/components/correo/correo-workspace";
 import { isCorreoPath } from "@/lib/email/correo-routes";
 import { AuthFlashBanner } from "@/components/auth-flash-banner";
 import { PendingAccess } from "@/components/auth/pending-access";
+import { AppointmentAlerts } from "@/components/calendar/appointment-alerts";
 import { DemoBanner } from "@/components/demo/demo-banner";
 import { useSessionAccess } from "@/components/session-access";
 import {
@@ -135,6 +136,7 @@ function AppShellChrome({
           {children}
         </div>
       </div>
+      <AppointmentAlerts />
     </main>
   );
 }
