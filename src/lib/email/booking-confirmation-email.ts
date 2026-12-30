@@ -105,7 +105,11 @@ const COPY = {
     reschedule:
       "Si necesitas cambiar la fecha o la hora, responde a este correo y lo vemos.",
     closing: "Un saludo,",
-    attached: "Adjuntamos un archivo .ics para añadir la cita a tu calendario.",
+    addTitle: "Añadir a tu calendario:",
+    addGoogle: "Añadir a Google Calendar",
+    addOutlook: "Añadir a Outlook",
+    attached:
+      "¿Usas Apple Calendar u otra aplicación de calendario? Abre el archivo .ics adjunto.",
     icsFile: "cita-galladev.ics",
     locale: "es-ES",
   },
@@ -121,7 +125,11 @@ const COPY = {
     reschedule:
       "If you need to reschedule, just reply to this email and we will sort it out.",
     closing: "Kind regards,",
-    attached: "An .ics file is attached so you can add the meeting to your calendar.",
+    addTitle: "Add to your calendar:",
+    addGoogle: "Add to Google Calendar",
+    addOutlook: "Add to Outlook",
+    attached:
+      "Using Apple Calendar or another calendar app? Open the attached .ics file.",
     icsFile: "galladev-meeting.ics",
     locale: "en-GB",
   },
@@ -148,6 +156,43 @@ export function formatWhen(
     hour12: false,
   });
   return `${day}, ${time.format(new Date(startsAt))}–${time.format(new Date(endsAt))}`;
+}
+
+const enc = encodeURIComponent;
+
+function compactUtc(iso: string): string {
+  return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+/** Enlaces «añadir al calendario» que abren el evento ya rellenado en el navegador. */
+export function buildCalendarLinks(input: ConfirmationInput): {
+  google: string;
+  outlook: string;
+} {
+  const copy = COPY[input.locale ?? "es"];
+  const url = input.meetingUrl ? parseHttpsMeetingUrl(input.meetingUrl) : null;
+  const details = url ? `${copy.linkIntro} ${url}` : "";
+
+  const google = [
+    "action=TEMPLATE",
+    `text=${enc(copy.summary)}`,
+    `dates=${compactUtc(input.startsAt)}/${compactUtc(input.endsAt)}`,
+    ...(url ? [`details=${enc(details)}`, `location=${enc(url)}`] : []),
+  ].join("&");
+
+  const outlook = [
+    "path=%2Fcalendar%2Faction%2Fcompose",
+    "rootPath=%2Fcalendar%2Fview%2FMonth",
+    `subject=${enc(copy.summary)}`,
+    `startdt=${enc(new Date(input.startsAt).toISOString())}`,
+    `enddt=${enc(new Date(input.endsAt).toISOString())}`,
+    ...(url ? [`body=${enc(details)}`, `location=${enc(url)}`] : []),
+  ].join("&");
+
+  return {
+    google: `https://calendar.google.com/calendar/render?${google}`,
+    outlook: `https://outlook.live.com/calendar/0/deeplink/compose?${outlook}`,
+  };
 }
 
 export function buildIcs(input: ConfirmationInput): string {
@@ -185,6 +230,7 @@ export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEm
   const copy = COPY[locale];
   const url = input.meetingUrl ? parseHttpsMeetingUrl(input.meetingUrl) : null;
   const when = formatWhen(input.startsAt, input.endsAt, locale);
+  const links = buildCalendarLinks(input);
   const whenLine = `${when} (${copy.tz})`;
   const subjectWhen = new Intl.DateTimeFormat(copy.locale, {
     timeZone: CONFIRMATION_TIMEZONE,
@@ -202,8 +248,12 @@ export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEm
     `${copy.whenLabel}: ${whenLine}`,
     ...(url ? ["", `${copy.linkIntro} ${url}`] : []),
     "",
-    copy.reschedule,
+    `${copy.addTitle}`,
+    `- ${copy.addGoogle}: ${links.google}`,
+    `- ${copy.addOutlook}: ${links.outlook}`,
     copy.attached,
+    "",
+    copy.reschedule,
     "",
     copy.closing,
     "GallaDev",
@@ -225,8 +275,10 @@ export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEm
 <p style="margin:0 0 12px 0;font-size:13px;color:#555555;">${escapeHtml(copy.linkIntro)} <a href="${safeUrl}" style="color:${ACCENT_COLOR};">${safeUrl}</a></p>`
       : ""
   }
+<p style="margin:16px 0 6px 0;font-size:13px;color:#555555;">${escapeHtml(copy.addTitle)}</p>
+<p style="margin:0 0 12px 0;font-size:13px;"><a href="${escapeHtml(links.google)}" style="color:${ACCENT_COLOR};text-decoration:underline;">${escapeHtml(copy.addGoogle)}</a> &nbsp;·&nbsp; <a href="${escapeHtml(links.outlook)}" style="color:${ACCENT_COLOR};text-decoration:underline;">${escapeHtml(copy.addOutlook)}</a></p>
+<p style="margin:0 0 12px 0;font-size:12px;color:#777777;">${escapeHtml(copy.attached)}</p>
 <p style="margin:12px 0;">${escapeHtml(copy.reschedule)}</p>
-<p style="margin:0 0 12px 0;font-size:13px;color:#555555;">${escapeHtml(copy.attached)}</p>
 <p style="margin:16px 0 0 0;">${escapeHtml(copy.closing)}<br>GallaDev</p>
 </td></tr>
 <tr><td style="padding:16px 28px 24px 28px;font-size:12px;color:#888888;">galladev.com</td></tr>

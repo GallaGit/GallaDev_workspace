@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCalendarLinks,
   buildConfirmationEmail,
   buildIcs,
   escapeHtml,
@@ -101,8 +102,9 @@ describe("buildConfirmationEmail", () => {
   it("sin enlace no hay botón ni link", () => {
     const m = buildConfirmationEmail({ ...base, meetingUrl: null });
     expect(m.html).not.toContain("Unirse");
-    expect(m.html).not.toContain("href=");
-    expect(m.text).not.toContain("https://");
+    expect(m.html).not.toContain("whereby");
+    expect(m.text).not.toContain("Enlace a la videollamada");
+    expect(m.html).toContain("Añadir a Google Calendar");
   });
   it("escapa el enlace en HTML y descarta URLs no https", () => {
     const m = buildConfirmationEmail({ ...base, meetingUrl: 'https://x.com/a"onmouseover="alert(1)' });
@@ -110,5 +112,56 @@ describe("buildConfirmationEmail", () => {
     const bad = buildConfirmationEmail({ ...base, meetingUrl: "javascript:alert(1)" });
     expect(bad.html).not.toContain("javascript:");
     expect(bad.ics.content.toString()).not.toContain("javascript:");
+  });
+});
+
+describe("enlaces de calendario", () => {
+  const link = "https://whereby.com/sala?x=1&y=a%20b";
+  const links = buildCalendarLinks({ ...base, meetingUrl: link });
+
+  it("Google: TEMPLATE con título, fechas UTC, detalles y ubicación codificados", () => {
+    const u = new URL(links.google);
+    expect(u.origin + u.pathname).toBe("https://calendar.google.com/calendar/render");
+    expect(u.searchParams.get("action")).toBe("TEMPLATE");
+    expect(u.searchParams.get("text")).toBe("Reunión con GallaDev");
+    expect(u.searchParams.get("dates")).toBe("20261230T090000Z/20261230T093000Z");
+    expect(u.searchParams.get("location")).toBe("https://whereby.com/sala?x=1&y=a%20b");
+    expect(u.searchParams.get("details")).toContain("https://whereby.com/sala?x=1&y=a%20b");
+  });
+
+  it("Outlook: deeplink compose con ISO UTC", () => {
+    const u = new URL(links.outlook);
+    expect(u.origin + u.pathname).toBe("https://outlook.live.com/calendar/0/deeplink/compose");
+    expect(u.searchParams.get("path")).toBe("/calendar/action/compose");
+    expect(u.searchParams.get("subject")).toBe("Reunión con GallaDev");
+    expect(u.searchParams.get("startdt")).toBe("2026-12-30T09:00:00.000Z");
+    expect(u.searchParams.get("enddt")).toBe("2026-12-30T09:30:00.000Z");
+    expect(u.searchParams.get("location")).toBe("https://whereby.com/sala?x=1&y=a%20b");
+  });
+
+  it("sin enlace no hay location ni details; URL no https se descarta", () => {
+    for (const meetingUrl of [null, "javascript:alert(1)"]) {
+      const l = buildCalendarLinks({ ...base, meetingUrl });
+      expect(l.google).not.toContain("location");
+      expect(l.google).not.toContain("details");
+      expect(l.outlook).not.toContain("location");
+      expect(l.outlook).not.toContain("body=");
+    }
+  });
+
+  it("el correo los incluye (HTML escapado y texto), tras el botón, y reformula el .ics", () => {
+    const m = buildConfirmationEmail({ ...base, meetingUrl: link });
+    expect(m.html).toContain("Añadir a Google Calendar");
+    expect(m.html).toContain("Añadir a Outlook");
+    expect(m.html).toContain(links.google.replace(/&/g, "&amp;"));
+    expect(m.html).not.toContain(links.google + '"');
+    expect(m.html.indexOf("Unirse a la videollamada")).toBeLessThan(m.html.indexOf("Añadir a Google Calendar"));
+    expect(m.text).toContain(links.google);
+    expect(m.text).toContain(links.outlook);
+    expect(m.text).toContain("Apple Calendar");
+    const en = buildConfirmationEmail({ ...base, meetingUrl: null, locale: "en" });
+    expect(en.html).toContain("Add to Google Calendar");
+    expect(en.text).toContain("Add to Outlook");
+    expect(en.text).toContain("Apple Calendar");
   });
 });
